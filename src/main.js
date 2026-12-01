@@ -9,13 +9,13 @@ import teacherData from './content/teacher.json';
 import { makeItem, whyPicture } from './core/items.js';
 import { createRng } from './core/rng.js';
 import { UNITS } from './core/model.js';
-import { answer, createSession, defer, isDone, nextItem, summary } from './core/session.js';
+import { answer, createSession, defer, isDone, nextItem, startProbs, summary } from './core/session.js';
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
 import { flush } from './ui/send.js';
 import { setMuted, setVoicePreference, voicesReady } from './ui/speech.js';
-import { loadPrefs, savePrefs, saveSession } from './ui/storage.js';
+import { loadPrefs, loadSessions, savePrefs, saveSession } from './ui/storage.js';
 import { createTalker } from './ui/talker.js';
 import { createTeacher } from './ui/teacher-view.js';
 
@@ -70,7 +70,8 @@ function home() {
 
 function start() {
   talk.home.hush();
-  session = createSession(Math.floor(Math.random() * 1e9));
+  // 지난 판들의 기록에서 시작한다(이미 확인한 칸은 다시 묻지 않고 위 칸으로 간다)
+  session = createSession(Math.floor(Math.random() * 1e9), startProbs(loadSessions()));
   startedAt = new Date().toISOString();
   said.why = false;
   said.hard = false;
@@ -141,6 +142,8 @@ function makeBoard(it) {
         const m = mixedEl(p.w, p.r, p.d);
         const f = mixedEl(0, p.n, p.d);
         [left, right] = p.side === 'mixed-left' ? [m, f] : [f, m];
+      } else if (it.gen === 'cmp-unlike') {
+        [left, right] = [mixedEl(0, p.a, p.b), mixedEl(0, p.c, p.d)];
       } else {
         const big = mixedEl(p.w1, p.r1, p.d);
         const small = mixedEl(p.w2, p.r2, p.d);
@@ -150,6 +153,10 @@ function makeBoard(it) {
     }
     case 'fracin':
       return B.fracin(p, L, changed);
+    case 'numin':
+      return B.numin(p, changed);
+    case 'equivbars':
+      return B.equivbars(p, changed);
     case 'twotier': {
       if (it.gen === 'why-borrow') {
         const answers = p.options.map((o) => (o.key === 'swap-sub' ? render(G.swap, p) : mixedEl(o.w, o.n, o.d)));

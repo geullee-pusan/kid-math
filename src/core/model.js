@@ -1,4 +1,5 @@
-// 지도의 작은 구역(4-2 1단원 분수의 덧셈과 뺄셈 언저리)과 "안다" 확률 계산. 순수 함수만 둔다.
+// 지도의 작은 구역(분수 줄기: 4학년 분수의 덧셈·뺄셈 언저리와 그 위 5학년 크기가 같은 분수·통분·분모가 다른 덧셈)과
+// "안다" 확률 계산. 순수 함수만 둔다.
 // 근거: docs/전략.md 16.4절(곱셈형 갱신, 반반 나누기), 17.2절(탐색 판).
 // 숫자는 모두 임시다. 기록이 쌓이면 고친다.
 
@@ -6,7 +7,7 @@
  * 진단 단위 하나 = 앎 조각 하나의 얼굴 하나.
  * piece: 아이 지도에서 묶어 보이는 조각, face: 절차·그림·까닭·낯선 꼴
  * prior: 첫 짐작. 앞 학년에서 배우는 분수의 뜻은 0.6, 4학년 2학기 분수 덧셈·뺄셈은 0.35~0.5, 까닭은 0.25~0.3(임시)
- * level: 높을수록 목표(4-2 1단원)에 가깝다. 같은 값이면 높은 쪽부터 묻는다(위에서 아래로).
+ * level: 높을수록 위 칸이다. 같은 값이면 높은 쪽부터 묻는다(위에서 아래로).
  * pre: 선수 단위. strict는 엄격한 선, support는 받침 선(16.3절)
  */
 export const UNITS = {
@@ -22,6 +23,15 @@ export const UNITS = {
   U10: { piece: 'mixedsub', face: '까닭', std: '4수01-15', prior: 0.25, level: 4, pre: [{ u: 'U9', kind: 'support' }] },
   U11: { piece: 'listing', face: '낯선 꼴', std: null, prior: 0.4, level: 3, pre: [{ u: 'U3', kind: 'support' }] },
   U12: { piece: 'bound', face: '낯선 꼴', std: null, prior: 0.35, level: 4, pre: [{ u: 'U4', kind: 'strict' }, { u: 'U7', kind: 'strict' }] },
+  // 위 칸(2026-12-01 더함): 5학년 크기가 같은 분수·약분·통분, 분모가 다른 분수의 크기 비교와 덧셈·뺄셈
+  U13: { piece: 'equiv', face: '그림', std: '6수01-06', prior: 0.45, level: 5, pre: [{ u: 'U1', kind: 'strict' }] },
+  U14: { piece: 'equiv', face: '절차', std: '6수01-06', prior: 0.45, level: 5, pre: [{ u: 'U13', kind: 'support' }] },
+  U15: { piece: 'equiv', face: '까닭', std: '6수01-06', prior: 0.25, level: 5, pre: [{ u: 'U13', kind: 'support' }] },
+  U16: { piece: 'cmpunlike', face: '절차', std: '6수01-07', prior: 0.35, level: 6, pre: [{ u: 'U14', kind: 'strict' }, { u: 'U4', kind: 'support' }] },
+  U17: { piece: 'addunlike', face: '절차', std: '6수01-08', prior: 0.3, level: 6, pre: [{ u: 'U14', kind: 'strict' }, { u: 'U7', kind: 'strict' }] },
+  U18: { piece: 'addunlike', face: '그림', std: '6수01-08', prior: 0.3, level: 6, pre: [{ u: 'U5', kind: 'strict' }, { u: 'U13', kind: 'strict' }] },
+  U19: { piece: 'addunlike', face: '까닭', std: '6수01-08', prior: 0.2, level: 6, pre: [{ u: 'U18', kind: 'support' }] },
+  U20: { piece: 'mixedunlike', face: '절차', std: '6수01-08', prior: 0.25, level: 7, pre: [{ u: 'U17', kind: 'strict' }, { u: 'U9', kind: 'strict' }] },
 };
 
 /** 부주의로 틀릴 확률(16.4절의 β). 임시 */
@@ -58,14 +68,15 @@ export function info(p, eta, beta = BETA) {
 }
 
 /**
- * 답 하나로 확률표를 고친다. 새 표를 돌려준다(원래 표는 그대로).
+ * 답 하나로 확률표를 고친다. 새 표를 돌려준다(원래 표는 그대로). weight<1이면 그 단위의 증거를 약하게 친다
+ * (예: 두 단 문항에서 답과 까닭이 엇갈릴 때).
  * - 그 단위는 온전히 고친다.
  * - 맞으면: 절차 단위끼리만 선수 단위로 약하게 번진다(절차의 성공은 아래로 번지고, 이해는 번지지 않는다: 원칙 4).
  * - 틀리면: 그 단위를 선수로 둔 위 단위로 약하게 번진다.
  */
-export function update(probs, unit, correct, eta, beta = BETA) {
+export function update(probs, unit, correct, eta, beta = BETA, weight = 1) {
   const next = { ...probs };
-  next[unit] = bayes(probs[unit], correct, eta, beta);
+  next[unit] = bayes(probs[unit], correct, eta, beta, weight);
   const me = UNITS[unit];
   if (correct && me.face === '절차') {
     for (const { u } of me.pre) {
@@ -83,4 +94,25 @@ export function update(probs, unit, correct, eta, beta = BETA) {
 /** 이 단위가 정해졌는가(0.15 아래나 0.85 위). 임시 */
 export function settled(p) {
   return p < 0.15 || p > 0.85;
+}
+
+/**
+ * 지난 판들의 기록을 처음부터 다시 계산해 지금의 확률표를 만든다(16.4절: 기록에서 언제든 다시 계산하는 순수 함수).
+ * - 지금 지도에 없는 단위의 기록은 건너뛴다(지도가 바뀌어도 옛 기록을 쓸 수 있다).
+ * - skip(entry, session)이 참인 기록은 근거로 치지 않는다(화면 결함으로 생긴 답 등).
+ * - weak 표시가 있는 답은 절반 세기로 친다.
+ * etaOf(gen): 그 틀의 "몰라도 맞힐 확률"
+ */
+export function replay(sessions, etaOf, skip = () => false) {
+  let probs = priors();
+  const ordered = [...sessions].sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
+  for (const s of ordered) {
+    for (const e of s.log ?? []) {
+      if (e.kind !== 'answer' || !e.unit || !UNITS[e.unit] || skip(e, s)) continue;
+      const eta = etaOf(e.gen);
+      if (eta == null) continue;
+      probs = update(probs, e.unit, e.correct, eta, BETA, e.weak ? 0.5 : 1);
+    }
+  }
+  return probs;
 }

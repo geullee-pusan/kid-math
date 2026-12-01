@@ -56,6 +56,28 @@ export function rightAnswer(item) {
     case 'bound-mixed':
     case 'bound-improper':
       return { picked: [...p.answer] };
+    case 'equiv-shade':
+      return { count: p.k * p.a };
+    case 'equiv-nl':
+      return { tick: p.k * p.a };
+    case 'equiv-missing':
+      return { x: p.ask === 'num' ? p.N : p.D };
+    case 'reduce':
+      return { n: p.a, d: p.b };
+    case 'why-equiv':
+      return { answer: p.answers.indexOf('eul'), reason: p.reasons.indexOf('ok') };
+    case 'cmp-unlike':
+      return { choice: p.a * p.d > p.c * p.b ? 'left' : 'right' };
+    case 'add-unlike-in':
+      return asImproper(add(frac(p.a, p.b), frac(p.c, p.d)));
+    case 'sub-unlike-in':
+      return asImproper(sub(frac(p.a, p.b), frac(p.c, p.d)));
+    case 'nl-add-unlike':
+      return { tick: (p.a * p.L) / p.b + (p.c * p.L) / p.d };
+    case 'why-unlike':
+      return { answer: p.answers.indexOf('eul'), reason: p.reasons.indexOf('estimate') };
+    case 'msub-unlike-in':
+      return asMixed(sub(mixed(p.w1, p.a, p.b), mixed(p.w2, p.c, p.d)));
     default:
       throw new Error(`답을 모르는 틀: ${item.gen}`);
   }
@@ -93,6 +115,22 @@ export function wrongAnswer(item) {
     case 'bound-mixed':
     case 'bound-improper':
       return { picked: [p.k, ...r.picked] };
+    case 'equiv-shade':
+      return { count: p.a };
+    case 'equiv-nl':
+      return { tick: p.a };
+    case 'equiv-missing':
+      return { x: (p.ask === 'num' ? p.N : p.D) + 1 };
+    case 'why-equiv':
+      return { answer: p.answers.indexOf('gap'), reason: p.reasons.indexOf('add-same') };
+    case 'cmp-unlike':
+      return { choice: r.choice === 'left' ? 'right' : 'left' };
+    case 'nl-add-unlike':
+      return { tick: r.tick + 1 };
+    case 'why-unlike':
+      return { answer: p.answers.indexOf('gap'), reason: p.reasons.indexOf('add-denoms') };
+    case 'reduce':
+      return { n: p.n, d: p.d };
     default:
       // 분수 칸: 분자를 하나 늘린다
       return { ...r, n: r.n + 1 };

@@ -2,7 +2,7 @@
 // 근거: 4학년 2학기 분수 단원의 목표 카드(사다리 계단과 도달 확인, 카드 번호 T42-1-…), 설계 문서 17.2·17.3절.
 // 화면 글은 src/content/explore.json에 있다. 여기에는 수와 정답, 채점, 틀린 생각 표시만 둔다.
 // 채점 결과(correct, tags)는 기록에만 쓰고 아이에게 보이지 않는다(17.2절: 탐색 판은 채점하지 않는다).
-import { add, cmp, eq, frac, mixed, sub, valueOf } from './frac.js';
+import { add, cmp, eq, frac, gcd, mixed, sub, valueOf } from './frac.js';
 import { randInt } from './rng.js';
 
 const pickOne = (rng, list) => list[Math.floor(rng() * list.length)];
@@ -15,6 +15,25 @@ function shuffle(rng, list) {
   return a;
 }
 const same = (v, w) => !!(v && w && eq(v, w));
+
+/**
+ * 두 단 문항에서 답은 틀리고 까닭은 맞으면(잘못 누름이나 보기를 잘못 읽었을 수 있다) 약한 증거로 표시한다.
+ * 2026-12-01 첫 기록에서 받아내림의 까닭은 맞게 고르고 답은 엉뚱한 보기를 고른 일이 있었다.
+ */
+function conflict(result, answerWrong, reasonRight) {
+  if (answerWrong && reasonRight) return { ...result, tags: [...result.tags, 'answer-reason-conflict'], weak: true };
+  return result;
+}
+const lcm = (a, b) => (a * b) / gcd(a, b);
+/** 기약분수인가(분모가 다른 분수 문항에는 2/4 같은 분수를 내지 않는다) */
+const lowest = (a, b) => gcd(a, b) === 1;
+/** 분모 b와 서로소인 분자 하나 */
+function coprime(rng, b) {
+  let a;
+  do a = randInt(rng, 1, b - 1);
+  while (!lowest(a, b));
+  return a;
+}
 
 /** 아이가 적은 분수 칸들. 한 칸이라도 비면 null */
 function readFrac(r) {
@@ -311,7 +330,7 @@ export const GENS = {
       if (ans === 'gap' || ans === 'both') tags.push('add-denoms');
       if (ans === 'eul' && why !== 'ok') tags.push('right-answer-wrong-reason');
       if (why && why !== 'ok') tags.push(why);
-      return { correct: ans === 'eul' && why === 'ok', tags: [...new Set(tags)] };
+      return conflict({ correct: ans === 'eul' && why === 'ok', tags: [...new Set(tags)] }, ans !== 'eul', why === 'ok');
     },
     why: (p) => ({ count: p.a + p.b, d: p.d }),
   },
@@ -340,7 +359,7 @@ export const GENS = {
       if (ans === 'right') tags.push('add-denoms');
       if (ans === 'wrong' && why !== 'ok') tags.push('right-answer-wrong-reason');
       if (why && why !== 'ok') tags.push(why);
-      return { correct: ans === 'wrong' && why === 'ok', tags: [...new Set(tags)] };
+      return conflict({ correct: ans === 'wrong' && why === 'ok', tags: [...new Set(tags)] }, ans !== 'wrong', why === 'ok');
     },
     why: (p) => ({ count: 2 * p.a, d: p.d }),
   },
@@ -485,7 +504,7 @@ export const GENS = {
       if (o && o.key !== 'ok') tags.push(o.key);
       if (o?.key === 'ok' && why !== 'ok') tags.push('right-answer-wrong-reason');
       if (why && why !== 'ok') tags.push(why);
-      return { correct: o?.key === 'ok' && why === 'ok', tags: [...new Set(tags)] };
+      return conflict({ correct: o?.key === 'ok' && why === 'ok', tags: [...new Set(tags)] }, !!o && o.key !== 'ok', why === 'ok');
     },
     why: (p) => ({ count: p.a + p.d, d: p.d }),
   },
@@ -570,6 +589,310 @@ export const GENS = {
     },
   },
 };
+
+// ---- 위 칸(2026-12-01 더함): 5학년 크기가 같은 분수·약분·통분, 분모가 다른 분수 ----
+Object.assign(GENS, {
+  // U13 크기가 같은 분수의 그림: 위 막대(색칠됨)와 같은 양을 더 잘게 나눈 아래 막대에 색칠
+  'equiv-shade': {
+    unit: 'U13',
+    view: 'equivbars',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const b = pickOne(rng, [2, 3, 4]);
+      const k = pickOne(rng, b === 4 ? [2, 3] : [2, 3, 4]);
+      return { a: randInt(rng, 1, b - 1), b, k, D: k * b };
+    },
+    grade(p, r) {
+      const n = r?.count;
+      const correct = n === p.k * p.a;
+      const tags = [];
+      if (!correct && n === p.a) tags.push('same-count');
+      if (!correct && n === p.a + (p.D - p.b)) tags.push('additive');
+      return { correct, tags };
+    },
+    why: (p) => ({ count: p.k * p.a, d: p.D }),
+  },
+  // U13: 더 잘게 나눈 수직선에서 같은 자리 찾기
+  'equiv-nl': {
+    unit: 'U13',
+    view: 'numberline',
+    eta: 0.04,
+    cards: [],
+    make(rng) {
+      const b = pickOne(rng, [2, 3, 4, 5]);
+      const k = pickOne(rng, b >= 4 ? [2, 3] : [2, 3, 4]);
+      return { a: randInt(rng, 1, b - 1), b, k, d: k * b, max: 1 };
+    },
+    grade(p, r) {
+      const t = r?.tick;
+      const correct = t === p.k * p.a;
+      const tags = [];
+      if (!correct && t === p.a) tags.push('same-count');
+      return { correct, tags };
+    },
+    why: (p) => ({ count: p.k * p.a, d: p.d }),
+  },
+  // U14 크기가 같은 분수 만들기와 약분(절차)
+  'equiv-missing': {
+    unit: 'U14',
+    view: 'numin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const b = pickOne(rng, [3, 4, 5, 6, 7]);
+      let a = randInt(rng, 1, b - 1);
+      while (gcd(a, b) !== 1) a = randInt(rng, 1, b - 1);
+      const k = randInt(rng, 2, 4);
+      return { a, b, k, ask: rng() < 0.5 ? 'num' : 'den', N: k * a, D: k * b };
+    },
+    grade(p, r) {
+      const x = r?.x;
+      const want = p.ask === 'num' ? p.N : p.D;
+      const tags = [];
+      if (x !== want && p.ask === 'num' && x === p.a + (p.D - p.b)) tags.push('additive');
+      if (x !== want && p.ask === 'den' && x === p.b + (p.N - p.a)) tags.push('additive');
+      return { correct: x === want, tags };
+    },
+    why: (p) => ({ count: p.N, d: p.D }),
+  },
+  reduce: {
+    unit: 'U14',
+    view: 'fracin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const b = pickOne(rng, [3, 4, 5, 7]);
+      let a = randInt(rng, 1, b - 1);
+      while (gcd(a, b) !== 1) a = randInt(rng, 1, b - 1);
+      const g = pickOne(rng, [2, 3, 4, 6]);
+      return { n: a * g, d: b * g, a, b, form: 'improper' };
+    },
+    grade(p, r) {
+      const v = readFrac(r);
+      const equal = same(v, frac(p.a, p.b));
+      const lowest = equal && r && gcd(r.n, r.d) === 1;
+      const tags = [];
+      if (equal && !lowest) tags.push('not-lowest');
+      return { correct: !!lowest && !(r?.w >= 1), tags };
+    },
+    why: (p) => ({ count: p.a, d: p.b }),
+  },
+  // U15 크기가 같은 분수의 까닭: 분자·분모에 같은 수를 곱하기와 더하기
+  'why-equiv': {
+    unit: 'U15',
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const b = pickOne(rng, [3, 4, 5]);
+      const a = randInt(rng, 1, b - 1);
+      const k = randInt(rng, 2, 3);
+      return {
+        a,
+        b,
+        k,
+        a1: a + 1,
+        b1: b + 1,
+        N: k * a,
+        D: k * b,
+        answers: shuffle(rng, ['gap', 'eul', 'both', 'unknown']),
+        reasons: shuffle(rng, ['ok', 'add-same', 'bigger-den', 'pseudo']),
+      };
+    },
+    grade(p, r) {
+      const ans = p.answers[r?.answer];
+      const why = p.reasons[r?.reason];
+      const tags = [];
+      if (ans === 'gap' || ans === 'both') tags.push('add-same');
+      if (ans === 'eul' && why !== 'ok') tags.push('right-answer-wrong-reason');
+      if (why && why !== 'ok') tags.push(why);
+      return conflict({ correct: ans === 'eul' && why === 'ok', tags: [...new Set(tags)] }, ans !== 'eul', why === 'ok');
+    },
+    why: (p) => ({ count: p.N, d: p.D }),
+  },
+  // U16 분모가 다른 분수의 크기 비교. 분자만 견주거나 "1까지 남은 조각 수"만 견주면 틀리게 만든다.
+  'cmp-unlike': {
+    unit: 'U16',
+    view: 'choice3',
+    eta: 0.33,
+    cards: [],
+    make(rng) {
+      let a;
+      let b;
+      let c;
+      let d;
+      const trap = rng() < 0.5 ? 'gap' : 'numerator';
+      do {
+        b = randInt(rng, 3, 9);
+        d = randInt(rng, 3, 9);
+        a = randInt(rng, 1, b - 1);
+        c = randInt(rng, 1, d - 1);
+      } while (!lowest(a, b) || !lowest(c, d) || b === d || a * d === c * b || (trap === 'gap' && b - a !== d - c) || (trap === 'numerator' && !(a > c && a * d < c * b)));
+      return { a, b, c, d, trap };
+    },
+    grade(p, r) {
+      const want = p.a * p.d > p.c * p.b ? 'left' : 'right';
+      const got = r?.choice;
+      const tags = [];
+      if (got !== want && got === 'same' && p.trap === 'gap') tags.push('gap-thinking');
+      if (got !== want && got === 'left' && p.trap === 'numerator') tags.push('compare-numerators');
+      if (got !== want && got !== 'same' && got != null && (got === 'left' ? p.b > p.d : p.d > p.b)) tags.push('bigger-den');
+      return { correct: got === want, tags };
+    },
+  },
+  // U17 분모가 다른 분수의 덧셈·뺄셈(절차)
+  'add-unlike-in': {
+    unit: 'U17',
+    view: 'fracin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      let b;
+      let d;
+      do {
+        b = pickOne(rng, [2, 3, 4, 5, 6, 8]);
+        d = pickOne(rng, [2, 3, 4, 5, 6, 8]);
+      } while (b === d || lcm(b, d) > 24);
+      return { a: coprime(rng, b), b, c: coprime(rng, d), d, form: 'any', op: '+' };
+    },
+    grade(p, r) {
+      const v = readFrac(r);
+      const correct = same(v, add(frac(p.a, p.b), frac(p.c, p.d)));
+      const tags = [];
+      if (!correct && same(v, frac(p.a + p.c, p.b + p.d))) tags.push('add-denoms');
+      return { correct, tags };
+    },
+    why: (p) => ({ count: (p.a * lcm(p.b, p.d)) / p.b + (p.c * lcm(p.b, p.d)) / p.d, d: lcm(p.b, p.d) }),
+  },
+  'sub-unlike-in': {
+    unit: 'U17',
+    view: 'fracin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      let a;
+      let b;
+      let c;
+      let d;
+      do {
+        b = pickOne(rng, [2, 3, 4, 5, 6, 8]);
+        d = pickOne(rng, [2, 3, 4, 5, 6, 8]);
+        a = randInt(rng, 1, b - 1);
+        c = randInt(rng, 1, d - 1);
+      } while (!lowest(a, b) || !lowest(c, d) || b === d || lcm(b, d) > 24 || a * d <= c * b);
+      return { a, b, c, d, form: 'any', op: '-' };
+    },
+    grade(p, r) {
+      const v = readFrac(r);
+      const correct = same(v, sub(frac(p.a, p.b), frac(p.c, p.d)));
+      const tags = [];
+      if (!correct && r && p.a - p.c > 0 && same(v, frac(p.a - p.c, Math.abs(p.b - p.d) || 1))) tags.push('sub-denoms');
+      return { correct, tags };
+    },
+    why: (p) => ({ count: (p.a * lcm(p.b, p.d)) / p.b - (p.c * lcm(p.b, p.d)) / p.d, d: lcm(p.b, p.d) }),
+  },
+  // U18 분모가 다른 덧셈의 그림: 공통분모로 나눈 수직선에 합 놓기
+  'nl-add-unlike': {
+    unit: 'U18',
+    view: 'numberline',
+    eta: 0.04,
+    cards: [],
+    make(rng) {
+      const [b, d] = pickOne(rng, [[2, 3], [2, 5], [3, 6], [2, 6], [4, 8], [2, 4], [3, 4]]);
+      const L = lcm(b, d);
+      let a;
+      let c;
+      do {
+        a = randInt(rng, 1, b - 1);
+        c = randInt(rng, 1, d - 1);
+      } while (!lowest(a, b) || !lowest(c, d) || ((a * L) / b + (c * L) / d) % L === 0);
+      return { a, b, c, d, L, max: 2, op: '+' };
+    },
+    grade(p, r) {
+      const t = r?.tick;
+      const want = (p.a * p.L) / p.b + (p.c * p.L) / p.d;
+      const tags = [];
+      const naive = ((p.a + p.c) * p.L) / (p.b + p.d);
+      if (t !== want && Number.isInteger(naive) && t === naive) tags.push('add-denoms');
+      return { correct: t === want, tags };
+    },
+    why: (p) => ({ count: (p.a * p.L) / p.b + (p.c * p.L) / p.d, d: p.L }),
+  },
+  // U19 분모가 다른 덧셈의 까닭. 어림으로 따지는 까닭도 맞는 까닭으로 친다.
+  'why-unlike': {
+    unit: 'U19',
+    view: 'twotier',
+    eta: 0.12,
+    cards: [],
+    make(rng) {
+      let a;
+      let b;
+      let c;
+      let d;
+      do {
+        b = pickOne(rng, [2, 3, 4]);
+        d = pickOne(rng, [3, 4, 5, 6]);
+        a = randInt(rng, 1, b - 1);
+        c = randInt(rng, 1, d - 1);
+      } while (!lowest(a, b) || !lowest(c, d) || b === d || a * d <= c * b || lcm(b, d) > 12);
+      const L = lcm(b, d);
+      const S = (a * L) / b + (c * L) / d;
+      return {
+        a,
+        b,
+        c,
+        d,
+        L,
+        S,
+        s1: a + c,
+        d1: b + d,
+        answers: shuffle(rng, ['gap', 'eul', 'both', 'unknown']),
+        reasons: shuffle(rng, ['ok', 'estimate', 'add-denoms', 'pseudo']),
+      };
+    },
+    grade(p, r) {
+      const ans = p.answers[r?.answer];
+      const why = p.reasons[r?.reason];
+      const good = why === 'ok' || why === 'estimate';
+      const tags = [];
+      if (ans === 'gap' || ans === 'both') tags.push('add-denoms');
+      if (ans === 'eul' && !good) tags.push('right-answer-wrong-reason');
+      if (why && !good) tags.push(why);
+      return conflict({ correct: ans === 'eul' && good, tags: [...new Set(tags)] }, ans !== 'eul', good);
+    },
+    why: (p) => ({ count: p.S, d: p.L }),
+  },
+  // U20 분모가 다른 대분수의 뺄셈(받아내림이 있다)
+  'msub-unlike-in': {
+    unit: 'U20',
+    view: 'fracin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      let a;
+      let b;
+      let c;
+      let d;
+      do {
+        b = pickOne(rng, [2, 3, 4, 6]);
+        d = pickOne(rng, [3, 4, 6, 8]);
+        a = randInt(rng, 1, b - 1);
+        c = randInt(rng, 1, d - 1);
+      } while (!lowest(a, b) || !lowest(c, d) || b === d || lcm(b, d) > 24 || a * d >= c * b);
+      const w2 = randInt(rng, 1, 2);
+      return { w1: w2 + randInt(rng, 2, 3), a, b, w2, c, d, form: 'any', op: '-' };
+    },
+    grade(p, r) {
+      const v = readFrac(r);
+      const want = sub(mixed(p.w1, p.a, p.b), mixed(p.w2, p.c, p.d));
+      const correct = same(v, want);
+      const tags = [];
+      if (!correct && same(v, add(want, frac(1)))) tags.push('forgot-decrement');
+      return { correct, tags };
+    },
+  },
+});
 
 /** 세 장을 한 번씩 모두 써서 만들 수 있는 대분수 [자연수, 분자, 분모] */
 export function allMixed(digits) {

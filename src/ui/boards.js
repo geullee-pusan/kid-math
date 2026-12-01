@@ -315,6 +315,40 @@ export function pairsum(names, onChange) {
   return out;
 }
 
+/** 크기가 같은 분수의 그림: 위 막대(b칸 중 a칸 색칠)와 같은 양을 아래 막대(D칸)에 색칠한다 */
+export function equivbars({ a, b, D }, onChange) {
+  const out = { el: h('div', 'board stack equiv') };
+  const top = bars({ bars: 1, d: b }, () => {}, a);
+  const bottom = bars({ bars: 1, d: D }, onChange);
+  out.el.append(top.el, bottom.el);
+  out.response = () => ({ count: bottom.response().count, cells: bottom.response().cells });
+  out.ready = bottom.ready;
+  Object.defineProperty(out, 'edits', { get: () => bottom.edits });
+  return out;
+}
+
+/** 빈칸 하나: a/b = □/D 또는 a/b = N/□ */
+export function numin({ a, b, ask, N, D }, onChange) {
+  const out = { el: h('div', 'board numin'), edits: 0 };
+  const box = numInput('빈칸', () => {
+    out.edits += 1;
+    onChange();
+  });
+  const right = h('div', 'frac-in');
+  const top = ask === 'num' ? box : h('div', 'frac-fixed', String(N));
+  const bottom = ask === 'den' ? box : h('div', 'frac-fixed', String(D));
+  right.append(top, h('div', 'frac-bar'), bottom);
+  const left = h('div', 'frac-in');
+  left.append(h('div', 'frac-fixed', String(a)), h('div', 'frac-bar'), h('div', 'frac-fixed', String(b)));
+  const row = h('div', 'frac-box');
+  row.append(left, h('div', 'eq-sign', '='), right);
+  out.el.append(row);
+  out.response = () => ({ x: box.value === '' ? null : Number(box.value) });
+  out.ready = () => box.value !== '';
+  out.focus = () => box.focus();
+  return out;
+}
+
 /** "왜 그런지"의 조각 그림: 1/d 조각 count개를 막대에 채워 보인다 */
 export function piecesPicture({ count, d }) {
   const n = Math.max(1, Math.ceil(count / d));

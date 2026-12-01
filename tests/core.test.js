@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GENS, gradeItem, makeItem, allMixed } from '../src/core/items.js';
 import { UNITS, bayes, info, predicted, priors, update } from '../src/core/model.js';
-import { RULES, answer, candidates, createSession, defer, isDone, nextItem, summary } from '../src/core/session.js';
+import { RULES, answer, candidates, createSession, defer, isDone, nextItem, startProbs, summary } from '../src/core/session.js';
 import { createRng } from '../src/core/rng.js';
 import { rightAnswer, wrongAnswer } from './helpers.js';
 
@@ -221,4 +221,63 @@ test('빈 면은 판마다 한 번은 묻는다: 학교에서 배운 아이에�
     if (s.log.some((x) => x.unit && UNITS[x.unit].face === '까닭')) withWhy += 1;
   }
   assert.ok(withWhy / N >= 0.95, `까닭이 나온 판 ${withWhy}/${N}`);
+});
+
+test('두 단 문항: 답은 틀리고 까닭은 맞으면 약한 증거(절반 세기)', () => {
+  const it = makeItem('why-borrow', createRng(7), 'w');
+  const p = it.params;
+  const g = gradeItem(it, { answer: p.options.findIndex((o) => o.key === 'borrow-10'), reason: p.reasons.indexOf('ok') });
+  assert.equal(g.correct, false);
+  assert.equal(g.weak, true);
+  assert.ok(g.tags.includes('answer-reason-conflict'));
+  let s = createSession(1);
+  s = answer(s, it, { answer: p.options.findIndex((o) => o.key === 'borrow-10'), reason: p.reasons.indexOf('ok') });
+  const full = update(priors(), 'U10', false, it.eta).U10;
+  assert.ok(s.probs.U10 > full, '절반 세기라 덜 내려간다');
+});
+
+test('지난 판에서 시작: 맞힌 칸은 정해지고, 화면 결함 시절의 카드 문항은 근거로 치지 않는다', () => {
+  // 첫 판과 같은 꼴의 가짜 기록(4학년 계산은 다 맞힘, 카드 문항은 분자·분모를 바꿔 넣음)
+  const ok = (unit, gen) => ({ kind: 'answer', unit, gen, correct: true });
+  const old = {
+    startedAt: '2026-12-01T08:44:26.554Z',
+    log: [
+      ok('U2', 'bar-mixed'), ok('U3', 'to-mixed'), ok('U1', 'nl-place'), ok('U4', 'cmp-mi'), ok('U4', 'cmp-mm'),
+      ok('U7', 'add-in'), ok('U5', 'nl-add'), { kind: 'answer', unit: 'U11', gen: 'cards-mixed', correct: false },
+      ok('U8', 'madd-in'), ok('U9', 'msub-in'), ok('U12', 'bound-mixed'),
+    ],
+  };
+  const p = startProbs([old]);
+  for (const u of ['U3', 'U7', 'U8', 'U9']) assert.ok(p[u] > 0.85, `${u} ${p[u]}`);
+  assert.equal(p.U11, priors().U11, '카드 문항은 건너뛴다');
+  // 다음 판은 위 칸(5학년)부터 묻는다: 쉬운 시작 뒤 첫 몇 문항에 위 칸이 나온다
+  let s = createSession(5, p);
+  const units = [];
+  for (let k = 0; k < 6 && !isDone(s); k++) {
+    const it = nextItem(s);
+    units.push(it.unit);
+    s = answer(s, it, rightAnswer(it));
+  }
+  assert.ok(units.filter((u) => u && UNITS[u].level >= 5).length >= 3, units.join(','));
+});
+
+test('위 칸 앞서 가는 아이: 4학년 칸을 다 아는 가상 학생은 판이 위 칸에서 오래 머문다', () => {
+  const known = new Set(['U1', 'U2', 'U3', 'U4', 'U5', 'U7', 'U8', 'U9', 'U11', 'U12', 'U13', 'U14']);
+  let upper = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const { s } = simulate(known, seed);
+    upper += s.log.filter((x) => x.unit && UNITS[x.unit].level >= 5).length;
+  }
+  assert.ok(upper / 30 >= 3, `위 칸 문항 수 평균 ${upper / 30}`);
+});
+
+test('분모가 다른 분수 문항에는 기약분수만 나온다', () => {
+  const g = (a, b) => (b ? g(b, a % b) : a);
+  for (const gen of ['cmp-unlike', 'add-unlike-in', 'sub-unlike-in', 'nl-add-unlike', 'why-unlike', 'msub-unlike-in']) {
+    for (let s = 0; s < SEEDS; s++) {
+      const p = makeItem(gen, createRng(s), 'x').params;
+      assert.equal(g(p.a, p.b), 1, `${gen} ${p.a}/${p.b}`);
+      assert.equal(g(p.c, p.d), 1, `${gen} ${p.c}/${p.d}`);
+    }
+  }
 });

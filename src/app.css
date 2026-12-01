@@ -282,3 +282,5 @@ a.btn {
 .frac-slots { align-items: center; gap: 14px; }
 .frac-slots .frac-bar { width: 84px; }
 .btn.slot.empty { font-size: 15px; font-weight: 400; color: var(--muted); }
+.frac-fixed { width: 90px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 700; }
+.eq-sign { font-size: 36px; font-weight: 700; padding: 0 6px; }

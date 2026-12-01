@@ -1,7 +1,7 @@
 // 탐색 판 한 번의 흐름. 순수 함수만 둔다(같은 시드와 같은 답이면 늘 같은 판).
 // 근거: docs/전략.md 17.2절(탐색 판), 17.6절 장치 4("나중에"), 16.4절(반반 나누기).
 import { GENS, gensFor, gradeItem, makeItem } from './items.js';
-import { UNITS, info, predicted, priors, settled, update } from './model.js';
+import { BETA, UNITS, info, predicted, priors, replay, settled, update } from './model.js';
 import { createRng, seedFrom } from './rng.js';
 
 /** 판의 규칙. 모두 임시 */
@@ -83,12 +83,12 @@ export function missingFaces(state, list = candidates(state)) {
 
 /** 답을 받는다. 새 상태를 돌려준다. meta: { ms, edits } */
 export function answer(state, item, response, meta = {}) {
-  const { correct, tags } = gradeItem(item, response);
+  const { correct, tags, weak } = gradeItem(item, response);
   const s = structuredClone(state);
-  s.log.push({ kind: 'answer', i: state.n, id: item.id, unit: item.unit, gen: item.gen, params: item.params, response, correct, tags, ...meta });
+  s.log.push({ kind: 'answer', i: state.n, id: item.id, unit: item.unit, gen: item.gen, params: item.params, response, correct, tags, ...(weak ? { weak } : {}), ...meta });
   s.n += 1;
   if (item.unit) {
-    s.probs = update(state.probs, item.unit, correct, item.eta);
+    s.probs = update(state.probs, item.unit, correct, item.eta, BETA, weak ? 0.5 : 1); // 답과 까닭이 엇갈리면 절반 세기
     s.asked[item.unit] = (s.asked[item.unit] ?? 0) + 1;
     s.used[item.unit] = [...(s.used[item.unit] ?? []), item.gen];
     s.deferred = s.deferred.filter((x) => x.unit !== item.unit);
@@ -139,4 +139,14 @@ export function summary(state) {
     nextUnit: next,
     whys,
   };
+}
+
+/**
+ * 지난 판들에서 시작 확률을 만든다(여러 판에 걸친 지도). 이미 확인한 칸은 다시 묻지 않고 위 칸으로 간다.
+ * 화면 결함으로 생긴 답은 근거로 치지 않는다: 카드 칸이 가로로 늘어서 있던 판(2026-12-01 09:30 UTC 전)의 카드 문항.
+ */
+export function startProbs(sessions) {
+  const etaOf = (gen) => GENS[gen]?.eta ?? null;
+  const skip = (e, s) => e.gen.startsWith('cards-') && String(s.startedAt) < '2026-12-01T09:30';
+  return replay(sessions, etaOf, skip);
 }
