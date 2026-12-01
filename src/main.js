@@ -13,18 +13,37 @@ import { answer, createSession, defer, isDone, nextItem, summary } from './core/
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
-import { setMuted } from './ui/speech.js';
+import { setMuted, voicesReady } from './ui/speech.js';
 import { loadPrefs, savePrefs, saveSession } from './ui/storage.js';
 import { createTalker } from './ui/talker.js';
 import { createTeacher } from './ui/teacher-view.js';
 
 const $ = (id) => document.getElementById(id);
 const voice = teacherData.voice;
+// 말하기 전에 기기의 목소리 목록이 다 올라오기를 기다린다(파이썬 앱과 같다: 판마다 await voicesReady()).
+// 기다리지 않으면 첫 말은 목록이 빈 채로 기본 목소리로 나간다. 기본 목소리가 인터넷 음성이면
+// 높낮이(pitch)가 먹지 않아 큐브 선생님이 어린이 목소리로 들리지 않는다.
+function talker(stageId, captionId) {
+  const t = createTalker({ teacher: createTeacher($(stageId), look, { unit: 2.5 }), caption: $(captionId), voice });
+  let turn = 0;
+  return {
+    async say(text, pose) {
+      const my = ++turn;
+      await voicesReady();
+      if (my === turn) return t.say(text, pose); // 기다리는 사이 다른 말이나 hush가 오면 이 말은 버린다
+    },
+    hush() {
+      turn++;
+      t.hush();
+    },
+  };
+}
 const talk = {
-  home: createTalker({ teacher: createTeacher($('home-teacher'), look, { unit: 2.5 }), caption: $('home-caption'), voice }),
-  play: createTalker({ teacher: createTeacher($('play-teacher'), look, { unit: 2.5 }), caption: $('play-caption'), voice }),
-  end: createTalker({ teacher: createTeacher($('end-teacher'), look, { unit: 2.5 }), caption: $('end-caption'), voice }),
+  home: talker('home-teacher', 'home-caption'),
+  play: talker('play-teacher', 'play-caption'),
+  end: talker('end-teacher', 'end-caption'),
 };
+voicesReady(); // 퍼즐 앱처럼 시작하자마자 목록을 불러 두게 한다
 
 let session = null;
 let item = null;
