@@ -47,3 +47,20 @@ test('같은 판이 고쳐지면 한 번 더 보내고, 실패하면 남겨 둔�
   assert.equal((await flush()).sent, 1);
   assert.equal(loadSessions().find((x) => x.seed === 1).sentRev, 2);
 });
+
+test('전송 기능 전에 저장된 판(rev 없음)도 한 번만 보낸다', async () => {
+  const all = JSON.parse(localStorage.getItem('mathmap.v1.sessions'));
+  all.push({ seed: 9, startedAt: '2026-12-01T08:44:26Z', endedAt: '2026-12-01T08:47:23Z', log: [{ i: 0 }] });
+  localStorage.setItem('mathmap.v1.sessions', JSON.stringify(all));
+  const before = puts.length;
+  assert.equal((await flush()).sent, 1);
+  assert.equal((await flush()).sent, 0);
+  assert.equal(puts.length, before + 1);
+  // 예전 꼴: sentRev가 null로 남아 있던 판도 다시 보내지 않게 된다
+  const all2 = JSON.parse(localStorage.getItem('mathmap.v1.sessions'));
+  all2.find((x) => x.seed === 9).sentRev = null;
+  all2.find((x) => x.seed === 9).rev = undefined;
+  localStorage.setItem('mathmap.v1.sessions', JSON.stringify(all2));
+  assert.equal((await flush()).sent, 1);
+  assert.equal((await flush()).sent, 0);
+});

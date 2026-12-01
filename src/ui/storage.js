@@ -58,13 +58,15 @@ export function markSent(seed, rev) {
   const all = loadSessions();
   const s = all.find((x) => x.seed === seed);
   if (!s) return;
-  s.sentRev = Math.max(s.sentRev ?? 0, rev);
+  // 전송 기능 전에 저장된 판에는 rev가 없다. 그런 판은 1번으로 본다(없으면 보낸 뒤에도 늘 "안 보냄"으로 남아 되풀이해 올라갔다).
+  s.rev ??= 1;
+  s.sentRev = Math.max(Number(s.sentRev) || 0, Number(rev) || 1);
   writeSessions(all);
 }
 
 /** 아직 보내지 않은 판(문항이 하나라도 있는 것) */
 export function unsentSessions() {
-  return loadSessions().filter((x) => (x.log?.length ?? 0) > 0 && (x.rev ?? 1) !== (x.sentRev ?? 0));
+  return loadSessions().filter((x) => (x.log?.length ?? 0) > 0 && (Number(x.rev) || 1) > (Number(x.sentRev) || 0));
 }
 
 export function loadPrefs() {
