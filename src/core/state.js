@@ -2,9 +2,10 @@
 // 근거: 학습전략_설계.md 0절 Q1, 4.2절(상태), 3.3절(진도선), 전략.md 16.4절(진단 계산), 17.6절(네 면, 잃는 표시 없음).
 // 판 기록의 꼴은 바꾸지 않는다. 옛 기록(단위 U1~U20 시절)도 gen이 있으므로 gen → 조각·얼굴(map.gens)로 붙여 쓴다.
 import { GENS } from './items.js';
-import { FACES, bandOf, cellKey } from './mapdata.js';
+import { FACES, bandOf, cellKey, splitKey } from './mapdata.js';
 import { FACE_BETA, SPREAD, bayes, evidence } from './model.js';
 import { computeHabits } from './habits.js';
+import { BANK, bookEvidence, gradeBank, onMap } from './bank.js';
 
 /**
  * 시작 확률(prior). 진도선에 견준 자리 × 얼굴. 모두 임시 값이다.
@@ -72,6 +73,8 @@ function newCell(p) {
     rightDays: [], // 맞힌 날들
     lastRight: null,
     gens: [], // 근거가 된 틀
+    src: { app: 0, bank: 0, book: 0, lesson: 0 }, // 근거의 출처: 앱 문항, 문제은행(앱에서 낸 것), 문제집 첫 풀이, 보완 판(수업 직후)
+    books: [], // 근거가 된 문제집 첫 풀이 문항 id
     everNear: false, // 한 번이라도 "거의"였는가(아이 화면은 잃는 표시를 하지 않는다: 17.6절)
     everStrong: false,
   };
@@ -89,39 +92,56 @@ const uniqPush = (arr, x) => (arr.includes(x) ? arr : [...arr, x]);
 /**
  * 답 하나로 칸들을 고친다(제자리에서 바꾼다. 부르는 쪽이 복사본을 넘긴다).
  * e: { gen, correct, weak, day, key } — key는 같은 문항을 가르는 글자(틀 + 수)
+ *   문제은행 문항(gen 'bank')과 문제집 첫 풀이(src 'book')는 조각·얼굴·η를 직접 갖고 온다: { piece, face, eta }
+ *   w: 근거 세기(문제집 첫 풀이 0.6, 보완 판 0.5), lesson: 보완 판(수업 직후)의 답
  * 번지기(16.4절, 원칙 4):
  *   - 절차 얼굴을 맞히면 엄격한 선(보류 아님)의 선수 조각의 절차 얼굴로 약하게 번진다.
  *   - 틀리면 이 조각을 엄격한 선수로 둔 위 조각의 같은 얼굴로 약하게 번진다.
  *   - 이해(그림·까닭)의 맞음은 아래로 번지지 않는다.
  */
 export function applyAnswer(ctx, cells, e) {
-  const where = ctx.genCell[e.gen];
-  const g = GENS[e.gen];
-  if (!where?.piece || !g) return;
+  const direct = e.gen === 'bank' || e.src === 'book';
+  const where = direct ? { piece: e.piece, face: e.face } : ctx.genCell[e.gen];
+  const eta = direct ? e.eta : GENS[e.gen]?.eta;
+  if (!where?.piece || eta == null) return;
   const { piece, face } = where;
   const key = cellKey(piece, face);
   const beta = FACE_BETA[face];
   const c = cells[key];
+  if (!c) return;
   // 절반 세기: 두 단 문항에서 답과 까닭이 엇갈린 답(weak), 그리고 전에 답한 것과 똑같은 문항(같은 틀, 같은 수)에 다시 답한 것.
   // 똑같은 문항은 기억으로 답할 수 있어 새 증거가 아니다(16.4절: 다시 확인은 같은 구조의 다른 문항으로, 1.3절 6번 버릇).
-  const w = (e.weak ? 0.5 : 1) * (c.items.includes(e.key) ? 0.5 : 1);
-  c.p = bayes(c.p, e.correct, g.eta, beta, w);
-  c.n += 1;
-  c.ev += evidence(e.correct, g.eta, beta, w);
+  // 문제집 첫 풀이는 0.6, 보완 판의 답은 0.5로 약하게 센다(16.4절: 수업 직후·힌트 뒤는 독립 증거가 아니다).
+  const w = (e.weak ? 0.5 : 1) * (c.items.includes(e.key) ? 0.5 : 1) * (e.w ?? 1);
+  c.p = bayes(c.p, e.correct, eta, beta, w);
   c.items = uniqPush(c.items, e.key);
-  c.gens = uniqPush(c.gens, e.gen);
+  if (!direct) c.gens = uniqPush(c.gens, e.gen);
+  const src = e.src === 'book' ? 'book' : e.lesson ? 'lesson' : e.gen === 'bank' ? 'bank' : 'app';
+  c.src[src] += 1;
+  if (src === 'book') c.books = uniqPush(c.books, e.bank);
   c.last = e.day;
-  c.lastRight = !!e.correct;
-  if (e.correct) {
+  if (!e.lesson) c.lastRight = !!e.correct;
+  if (e.lesson && e.correct) {
+    // 보완 판(수업 직후)의 맞음은 확률만 약하게 올린다. 답한 수·튼튼의 근거·"다른 날 다시 확인"으로 치지 않고 다음 날 다시 본다
+    c.due = addDays(e.day, 1);
+  } else if (e.correct) {
+    c.n += 1;
+    c.ev += evidence(e.correct, eta, beta, w);
     c.rightItems = uniqPush(c.rightItems, e.key);
     c.right += 1;
-    c.rightDays = uniqPush(c.rightDays, e.day);
+    // 잇단 틀림 뒤의 "쉬운 문항"은 가장 맞힐 법한 칸을 골라 쉬어 가는 자리라, 그 맞음은 "다른 날 다시 확인"으로 치지 않는다
+    // (5단계: 보완 꾸러미와 덫 칸이 자리를 잡자 찍는 학생이 쉬운 문항 + 다음 날 다시 확인의 운으로 튼튼이 되는 일이 늘었다)
+    if (e.slot !== 'easy') c.rightDays = uniqPush(c.rightDays, e.day);
     if (c.streakDay !== e.day) {
       c.streak += 1;
       c.streakDay = e.day;
     }
     c.due = addDays(e.day, INTERVALS[Math.min(c.streak, INTERVALS.length) - 1]);
   } else {
+    if (!e.lesson) {
+      c.n += 1;
+      c.ev += evidence(e.correct, eta, beta, w);
+    }
     c.wrongItems = uniqPush(c.wrongItems, e.key);
     c.streak = 0;
     c.streakDay = null;
@@ -130,13 +150,13 @@ export function applyAnswer(ctx, cells, e) {
   if (e.correct && face === '절차') {
     for (const pre of ctx.strictPre[piece] ?? []) {
       const k = cellKey(pre, '절차');
-      cells[k].p = bayes(cells[k].p, true, g.eta, FACE_BETA['절차'], SPREAD * w);
+      cells[k].p = bayes(cells[k].p, true, eta, FACE_BETA['절차'], SPREAD * w);
     }
   }
   if (!e.correct) {
     for (const post of ctx.strictPost[piece] ?? []) {
       const k = cellKey(post, face);
-      cells[k].p = bayes(cells[k].p, false, g.eta, beta, SPREAD * w);
+      cells[k].p = bayes(cells[k].p, false, eta, beta, SPREAD * w);
     }
   }
   const st = faceStatus(c);
@@ -190,32 +210,38 @@ export function pieceStatus(ctx, cells, piece, kid = true) {
  * - 같은 판에서 같은 문항이 두 번 적힌 것(두 번 누름)은 한 번만 센다.
  * - 화면 결함 시절의 카드 문항은 뺀다(session.js의 옛 startProbs 규칙을 그대로 옮겼다).
  * - 지도에 붙지 않은 틀(몸풀기 pairsum 등)은 뺀다.
- * 돌려주는 것: answers(답), defers(나중에)
+ * - 문제은행 문항(gen 'bank')은 문제은행이 읽혀 있으면 그것으로 조각·얼굴을 붙이고 다시 채점한다. 없으면 기록에 적힌 조각·얼굴과 채점을 쓴다.
+ * - 보완 판(slot 'fix')의 답은 수업 직후라 약하게(BANK.lessonWeight) 센다. 예제 보기(kind 'show')는 답이 아니다.
+ * 돌려주는 것: answers(답), defers(나중에), shows(예제 보기). 모두 판 차례 번호 si가 붙는다.
  */
 export function collectEntries(sessions, ctx) {
   const answers = [];
   const defers = [];
+  const shows = [];
   const ordered = [...(sessions ?? [])].filter((s) => s && Array.isArray(s.log)).sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
-  for (const s of ordered) {
+  ordered.forEach((s, si) => {
     const day = dayOf(s.startedAt);
     const seen = new Set();
     for (const e of s.log) {
-      if (!e || typeof e.gen !== 'string' || !ctx.genCell[e.gen] || !GENS[e.gen]) continue;
-      if (e.gen.startsWith('cards-') && String(s.startedAt) < CARD_FIX_AT) continue;
-      const key = JSON.stringify([e.gen, e.params ?? null]);
-      const where = ctx.genCell[e.gen];
-      const base = { gen: e.gen, piece: where.piece, face: where.face, trapHabits: where.habits, day, key, seed: s.seed, scaffold: Number(e.scaffold) || 0 };
+      if (!e || typeof e.gen !== 'string') continue;
+      const base = e.gen === 'bank' ? bankBase(ctx, e) : genBase(ctx, e, s);
+      if (!base) continue;
+      Object.assign(base, { day, seed: s.seed, si, slot: e.slot ?? null, scaffold: Number(e.scaffold) || 0 });
       if (e.kind === 'defer') {
         defers.push({ ...base, reason: e.reason ?? null, at: answers.length });
         continue;
       }
+      if (e.kind === 'show') {
+        if (base.piece) shows.push(base);
+        continue;
+      }
       if (e.kind !== 'answer') continue;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (seen.has(base.key)) continue;
+      seen.add(base.key);
       let g = null;
       if (e.params && 'response' in e) {
         try {
-          g = GENS[e.gen].grade(e.params, e.response);
+          g = e.gen === 'bank' ? (base.item ? gradeBank(base.item, e.response) : null) : GENS[e.gen].grade(e.params, e.response);
         } catch {
           g = null;
         }
@@ -223,10 +249,92 @@ export function collectEntries(sessions, ctx) {
       const correct = g ? !!g.correct : !!e.correct;
       const weak = g ? !!g.weak : !!e.weak;
       const tags = g ? g.tags ?? [] : e.tags ?? [];
-      answers.push({ ...base, correct, weak, tags, pred: e.pred ?? null });
+      const lesson = e.slot === 'fix';
+      delete base.item;
+      answers.push({ ...base, correct, weak, tags, pred: e.pred ?? null, ...(lesson ? { lesson: true, w: BANK.lessonWeight } : {}) });
+    }
+  });
+  return { answers, defers, shows };
+}
+
+/** 앱 틀의 기록 한 줄 → 조각·얼굴·버릇. 지도에 없는 틀, 화면 결함 시절 카드 문항은 null */
+function genBase(ctx, e, s) {
+  if (!ctx.genCell[e.gen] || !GENS[e.gen]) return null;
+  if (e.gen.startsWith('cards-') && String(s.startedAt) < CARD_FIX_AT) return null;
+  const where = ctx.genCell[e.gen];
+  return { gen: e.gen, piece: where.piece, face: where.face, trapHabits: where.habits, key: JSON.stringify([e.gen, e.params ?? null]) };
+}
+
+/** 문제은행 문항의 기록 한 줄 → 조각·얼굴·버릇·η. 문항 글은 기록에 없다(id만) */
+function bankBase(ctx, e) {
+  const id = e.bank ?? e.params?.id;
+  if (typeof id !== 'string') return null;
+  const it = ctx.bank?.byId?.[id] ?? null;
+  const piece = it ? (onMap(ctx, it) ? it.piece : null) : ctx.pieces[e.piece] && FACES.includes(e.face) ? e.piece : null;
+  return {
+    gen: 'bank',
+    bank: id,
+    item: it,
+    piece,
+    face: piece ? (it ? it.face : e.face) : null,
+    trapHabits: [...(it ? it.habits : e.habits ?? [])],
+    eta: it ? it.eta : Number(e.eta) || 0.05,
+    depth: it ? it.depth : Number(e.depth) || 0,
+    key: `bank:${id}`,
+  };
+}
+
+/**
+ * 보완 판이 필요한 칸(설계 4.5절). 다음 판의 교과 진도 칸 앞에 꾸러미 하나를 둔다.
+ *   - 지금 "다질 곳"(낮은 쪽 판정)인 칸
+ *   - 같은 면을 두 판 잇달아 틀린 칸(마지막 답도 틀림)
+ * 그 뒤 판에서 보완 판(예제 보기·짝 문항)을 이미 했으면 다시 내지 않는다. 보완 판 안의 답은 계기로 치지 않는다.
+ * 앱 문항이 있는 칸(map.gens)만. 다질 곳 먼저, 그다음 교과 진도선에 가까운 것.
+ */
+function fixNeedsOf(ctx, cells, merged, shows) {
+  const wrongBy = {}; // 칸 → 틀린 판 차례 번호들
+  const lastWrong = {}; // 칸 → 마지막으로 틀린 판(문제집 첫 풀이는 -1)과 틀
+  const lastAns = {}; // 칸 → 마지막 답(보완 판 밖)
+  const done = {}; // 칸 → 보완 판을 한 마지막 판
+  for (const e of merged) {
+    if (!e.piece) continue;
+    const k = cellKey(e.piece, e.face);
+    const si = e.src === 'book' ? -1 : e.si;
+    if (e.lesson) {
+      done[k] = Math.max(done[k] ?? -1, si);
+      continue;
+    }
+    lastAns[k] = e;
+    if (!e.correct) {
+      (wrongBy[k] ??= new Set()).add(si);
+      lastWrong[k] = { si, gen: e.gen === 'bank' ? null : e.gen };
     }
   }
-  return { answers, defers };
+  for (const x of shows) {
+    const k = cellKey(x.piece, x.face);
+    done[k] = Math.max(done[k] ?? -1, x.si);
+  }
+  const out = [];
+  for (const k of Object.keys(lastWrong)) {
+    if (!ctx.cellGens[k]?.length || lastAns[k]?.correct) continue;
+    const st = faceStatus(cells[k]);
+    if (st === 'strong') continue;
+    let at = null;
+    let reason = null;
+    if (st === 'deeper') {
+      at = lastWrong[k].si;
+      reason = 'deeper';
+    } else {
+      const ws = [...wrongBy[k]].filter((x) => x >= 0).sort((a, b) => a - b);
+      for (let i = 1; i < ws.length; i++) if (ws[i] === ws[i - 1] + 1) at = ws[i];
+      if (at != null) reason = 'twice';
+    }
+    if (reason == null || (done[k] ?? -Infinity) >= at) continue;
+    const { piece } = splitKey(k);
+    out.push({ key: k, gen: lastWrong[k].gen, reason, at, sem: ctx.pieces[piece].sem ?? 99 });
+  }
+  const ci = ctx.progress.courseIdx ?? 0;
+  return out.sort((a, b) => (a.reason === b.reason ? 0 : a.reason === 'deeper' ? -1 : 1) || Math.abs(a.sem - ci) - Math.abs(b.sem - ci) || a.key.localeCompare(b.key));
 }
 
 /**
@@ -237,14 +345,30 @@ export function collectEntries(sessions, ctx) {
  *   genLast: 틀마다 마지막으로 낸 날, hasRecords: 판 기록이 하나라도 있는가
  */
 export function buildState(sessions, ctx, today) {
-  const { answers, defers } = collectEntries(sessions, ctx);
+  const { answers, defers, shows } = collectEntries(sessions, ctx);
+  // 문제집 첫 풀이(문제은행이 읽혀 있을 때)를 앱 답과 함께 날짜 순서로. 같은 날이면 문제집이 먼저다
+  const book = ctx.bank ? bookEvidence(ctx, ctx.bank) : [];
+  const merged = [...book.map((e, i) => [e, 0, i]), ...answers.map((e, i) => [e, 1, i])]
+    .sort((a, b) => a[0].day.localeCompare(b[0].day) || a[1] - b[1] || a[2] - b[2])
+    .map((x) => x[0]);
   const cells = initCells(ctx);
   const genLast = {};
-  for (const e of answers) {
+  const bankSeen = {}; // 문제은행 문항 → 앱에서 마지막으로 낸 날(28일 규칙)
+  const ladder = {}; // 조각 → 문제은행에서 맞힌 가장 깊은 깊이(심화 사다리의 다음 계단을 정한다)
+  for (const e of merged) {
     applyAnswer(ctx, cells, e);
-    genLast[e.gen] = e.day;
+    if (e.gen === 'bank') {
+      if (e.src !== 'book') bankSeen[e.bank] = e.day;
+      if (e.correct && e.piece && !e.lesson) ladder[e.piece] = Math.max(ladder[e.piece] ?? 0, e.depth ?? 0);
+    } else genLast[e.gen] = e.day;
   }
-  for (const d of defers) if (!genLast[d.gen] || genLast[d.gen] < d.day) genLast[d.gen] = d.day;
+  for (const d of defers) {
+    if (d.gen === 'bank') {
+      bankSeen[d.bank] = d.day;
+      continue;
+    }
+    if (!genLast[d.gen] || genLast[d.gen] < d.day) genLast[d.gen] = d.day;
+  }
   // 미룬 것 가운데 그 뒤로 같은 칸에 답한 적이 없는 것(마지막 것만)
   const pending = {};
   for (const d of defers) {
@@ -254,7 +378,19 @@ export function buildState(sessions, ctx, today) {
     if (!later) pending[k] = { key: k, gen: d.gen, day: d.day, reason: d.reason };
   }
   const hasRecords = (sessions ?? []).some((s) => (s?.log?.length ?? 0) > 0);
-  return { today, cells, habits: computeHabits(answers, ctx), pending: Object.values(pending), genLast, hasRecords, answers: answers.length };
+  return {
+    today,
+    cells,
+    habits: computeHabits(merged, ctx),
+    pending: Object.values(pending),
+    genLast,
+    hasRecords,
+    answers: answers.length,
+    book: book.length, // 넣은 문제집 첫 풀이 수
+    bankSeen,
+    ladder,
+    fixNeeds: fixNeedsOf(ctx, cells, merged, shows),
+  };
 }
 
 /** 근거가 생긴 칸의 확률만 모은다(판 기록의 probs 칸에 적는다) */

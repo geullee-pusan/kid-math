@@ -376,3 +376,24 @@ a.btn {
 .detail-face.st-near, .detail-face.st-strong { border-style: solid; border-color: var(--piece); color: var(--ink); }
 .detail-face.st-strong { border-color: #40c057; }
 .detail-face.st-deeper { border-style: solid; border-color: #b197fc; color: var(--ink); }
+
+/* 5단계: 문제은행 문항(책의 글과 그림, 답 칸)과 보완 꾸러미의 예제 보기 */
+.bank-text { white-space: pre-line; }
+.prompt .bank-text { font-size: 22px; }
+.bank-fig { display: block; max-width: 100%; max-height: 42vh; margin: 0 auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.num-in.bank-in { width: min(100%, 260px); font-size: 30px; }
+.bank-board { display: flex; flex-direction: column; gap: 12px; }
+.choices.bank-sym { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+.choices.bank-sym .btn.choice { font-size: 30px; min-height: 64px; text-align: center; }
+.bank-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.bank-list-title { margin: 0; color: var(--muted); font-size: 16px; }
+.bank-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; }
+.btn.bank-chip { font-size: 22px; font-weight: 700; }
+.bank-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.bank-slot-no { font-size: 20px; font-weight: 700; color: var(--muted); min-width: 2.2em; }
+.bank-slot .choices.bank-sym { flex: 1; }
+.example-title { font-weight: 800; }
+.example-lines { margin: 0; padding-left: 1.4em; font-size: 22px; line-height: 1.8; }
+.example-lines li { margin-bottom: 6px; }
+.example .btn.example-next { align-self: flex-start; }
+.board.example { display: flex; flex-direction: column; gap: 14px; }

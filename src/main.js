@@ -12,10 +12,11 @@ import mapData from './content/map.json';
 import habitsData from './content/habits.json';
 import progressData from './content/progress.json';
 import { makeItem, whyPicture } from './core/items.js';
+import { withBank } from './core/bank.js';
 import { createRng } from './core/rng.js';
 import { makeContext } from './core/mapdata.js';
 import { buildState, dayOf, touchedProbs } from './core/state.js';
-import { answer, createSession, defer, nextItem, summary } from './core/session.js';
+import { answer, createSession, defer, nextItem, seen, summary } from './core/session.js';
 import { drawKidMap, faceChips } from './ui/kidmap.js';
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
@@ -25,9 +26,32 @@ import { setMuted, setVoicePreference, voicesReady } from './ui/speech.js';
 import { loadPrefs, loadSessions, savePrefs, saveSession } from './ui/storage.js';
 import { createTalker } from './ui/talker.js';
 import { createTeacher } from './ui/teacher-view.js';
+import { bankStale, figureURL, loadLocalBank, loadStoredBank, refreshBank } from './ui/bank-store.js';
+import { bankBoard, bankSpoken, bankText } from './ui/bank-board.js';
+import { loadSync } from './ui/sync.js';
 
 const $ = (id) => document.getElementById(id);
 const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
+
+// ---- 문제은행(비공개 저장소에서 읽어 이 기기에 담아 둔 것). 없으면 문제은행 없이 그대로 돈다 ----
+let bank = null;
+const wantLocalBank = import.meta.env?.DEV && new URLSearchParams(location.search).get('bank') === 'local';
+const bankLoaded = (wantLocalBank ? loadLocalBank() : loadStoredBank())
+  .then((b) => {
+    bank = b;
+  })
+  .catch(() => {});
+if (!wantLocalBank) {
+  // 오래됐으면 뒤에서 다시 읽는다(설정이 없거나 인터넷이 없으면 조용히 넘어간다). 새것은 다음 판부터 쓴다
+  bankLoaded.then(async () => {
+    if (!bankStale()) return;
+    const r = await refreshBank(loadSync());
+    if (r.ok) bank = (await loadStoredBank()) ?? bank;
+  });
+}
+/** 지금 쓸 계산 맥락(문제은행이 있으면 붙인다) */
+const fullCtx = () => withBank(ctx, bank);
+let runCtx = ctx; // 이 판의 계산 맥락(판 도중에 문제은행이 바뀌어도 판은 그대로)
 const today = () => dayOf(new Date().toISOString());
 const voice = teacherData.voice;
 // 말하기 전에 기기의 목소리 목록이 다 올라오기를 기다린다(파이썬 앱과 같다: 판마다 await voicesReady()).
@@ -79,32 +103,115 @@ function home() {
   talk.home.say(T.home.lines.join(' '));
 }
 
-function start() {
+let starting = false;
+async function start() {
+  if (starting) return;
+  starting = true;
   talk.home.hush();
-  // 지난 판들의 기록 전체에서 지금 상태를 다시 계산하고, 그 상태로 오늘의 판을 짠다
-  session = createSession(ctx, Math.floor(Math.random() * 1e9), buildState(loadSessions(), ctx, today()));
+  // 담아 둔 문제은행을 읽을 때까지 잠깐 기다린다(기기 안이라 빠르다. 늦으면 문제은행 없이 시작)
+  await Promise.race([bankLoaded, new Promise((r) => setTimeout(r, 1500))]);
+  runCtx = fullCtx();
+  // 지난 판들의 기록 전체(와 문제집 첫 풀이)에서 지금 상태를 다시 계산하고, 그 상태로 오늘의 판을 짠다
+  session = createSession(runCtx, Math.floor(Math.random() * 1e9), buildState(loadSessions(), runCtx, today()));
   startedAt = new Date().toISOString();
   said.why = false;
   said.hard = false;
+  starting = false;
   show('play');
   step();
 }
 
-// ---- 탐색 판 ----
-function step() {
-  item = nextItem(ctx, session);
-  if (!item) return finish();
-  const G = T.gens[item.gen];
-  $('prompt').replaceChildren(render(G.prompt, item.params));
-  board = makeBoard(item);
+/** 문항 화면을 띄울 때 늘 하는 것 */
+function present(el, { later = true, doneText = T.play.done } = {}) {
   answered = false;
-  $('board').replaceChildren(board.el);
+  $('board').replaceChildren(el);
+  $('done').textContent = doneText;
   $('done').disabled = !board.ready();
-  $('later').hidden = item.slot === 'warm'; // 몸풀기 퍼즐에는 "나중에"가 없다
+  $('later').hidden = !later;
   $('later').disabled = false;
   $('defer-box').hidden = true;
   shownAt = performance.now();
   board.focus?.();
+}
+
+/** 보완 꾸러미 ① 예제 보기: 그 틀의 "왜 그런지"를 한 줄씩 보이고, 끝에 그림. 문항이 아니다(답하지 않는다) */
+function showExample(it) {
+  const G = T.gens[it.gen];
+  const pic = whyPicture({ gen: it.gen, params: it.params });
+  const vars = { ...it.params, ...(pic ?? {}) };
+  const lines = String(G.why ?? '').split(/(?<=\.)\s+/).filter(Boolean);
+  const title = document.createElement('span');
+  title.className = 'example-title';
+  title.textContent = `${T.play.example.title} `;
+  $('prompt').replaceChildren(title, render(G.title ?? G.prompt, it.params));
+  const box = document.createElement('div');
+  box.className = 'board example';
+  const list = document.createElement('ol');
+  list.className = 'example-lines';
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'btn big example-next';
+  more.textContent = T.play.example.next;
+  box.append(list, more);
+  let k = 0;
+  const reveal = (lead = '') => {
+    if (k >= lines.length) return;
+    const li = document.createElement('li');
+    li.append(render(lines[k], vars));
+    list.append(li);
+    talk.play.say([lead, spoken(lines[k], vars)].filter(Boolean).join(' '));
+    k += 1;
+    if (k >= lines.length) {
+      more.hidden = true;
+      if (pic) box.append(B.piecesPicture(pic));
+      changed();
+    }
+  };
+  more.addEventListener('click', () => reveal());
+  board = { el: box, ready: () => k >= lines.length, response: () => null, edits: 0 };
+  present(box, { later: false, doneText: T.play.example.done });
+  reveal(T.play.example.lead);
+}
+
+/** 문제은행 문항: 책의 글과 그림, 답 칸. 출처(책·쪽)는 아이 화면에 보이지 않는다 */
+function showBank(it) {
+  const q = runCtx.bank?.byId?.[it.bank];
+  if (!q?.spec) {
+    // 문제은행이 사라졌으면(드문 일) 넘어간다
+    session = defer(runCtx, session, it, null, { ms: 0, edits: 0 });
+    return step();
+  }
+  $('prompt').replaceChildren(bankText(q.text));
+  board = bankBoard(q.spec, { ...T.boards, ...T.boards.bank, emptyHint: T.play.emptyHint }, changed);
+  const wrap = document.createElement('div');
+  wrap.className = 'board stack';
+  if (q.figure) {
+    const img = document.createElement('img');
+    img.className = 'bank-fig';
+    img.alt = '';
+    wrap.append(img);
+    figureURL(q.figure).then((url) => {
+      if (url) img.src = url;
+      else img.remove();
+    });
+  }
+  wrap.append(board.el);
+  present(wrap);
+  const hard = it.depth >= 3 && !said.hard;
+  if (hard) said.hard = true;
+  talk.play.say([hard ? T.play.hardFirst : '', bankSpoken(q.text)].filter(Boolean).join(' '));
+}
+
+// ---- 탐색 판 ----
+function step() {
+  item = nextItem(runCtx, session);
+  if (!item) return finish();
+  if (item.kind === 'show') return showExample(item);
+  if (item.gen === 'bank') return showBank(item);
+  const G = T.gens[item.gen];
+  $('prompt').replaceChildren(render(G.prompt, item.params));
+  board = makeBoard(item);
+  present(board.el, { later: item.slot !== 'warm' }); // 몸풀기 퍼즐에는 "나중에"가 없다
 
   let lead = '';
   const hard = item.up || (item.piece && ctx.pieces[item.piece].sem > ctx.progress.courseIdx); // 교과 진도선 위
@@ -242,7 +349,15 @@ function submit() {
   $('done').disabled = true;
   $('later').disabled = true;
   talk.play.hush();
-  session = answer(ctx, session, item, board.response(), { ms: Math.round(performance.now() - shownAt), edits: board.edits });
+  const meta = { ms: Math.round(performance.now() - shownAt), edits: board.edits };
+  if (item.kind === 'show') {
+    // 예제를 다 봤다: 답이 아니다
+    session = seen(runCtx, session, item, meta);
+    persist();
+    setTimeout(step, 300);
+    return;
+  }
+  session = answer(runCtx, session, item, board.response(), meta);
   persist();
   const lines = T.play.after;
   talk.play.say(lines[session.n % lines.length]);
@@ -262,7 +377,7 @@ function deferWith(reason) {
   answered = true;
   $('done').disabled = true;
   $('later').disabled = true;
-  session = defer(ctx, session, item, reason, { ms: Math.round(performance.now() - shownAt), edits: board?.edits ?? 0 });
+  session = defer(runCtx, session, item, reason, { ms: Math.round(performance.now() - shownAt), edits: board?.edits ?? 0 });
   persist();
   $('defer-box').hidden = true;
   talk.play.say(T.play.deferDone);
@@ -274,7 +389,7 @@ function finish() {
   talk.play.hush();
   persist(true);
   flush(appVersion); // 판이 끝나면 기록을 올린다(설정이 없으면 건너뛴다)
-  const sum = summary(ctx, session);
+  const sum = summary(runCtx, session);
   show('end');
   // 오늘 근거가 생긴 조각과 네 면. 오늘 본 면은 진하게, 근거가 있는 면은 칠하고, 아직 안 본 면은 흐리게. 잃는 표시는 없다
   const grid = $('pieces');
@@ -326,8 +441,9 @@ function openMap() {
   talk.home.hush();
   show('map');
   $('map-detail').hidden = true;
-  const st = buildState(loadSessions(), ctx, today());
-  drawKidMap($('kidmap'), ctx, st.cells, T, showPiece);
+  const c = fullCtx();
+  const st = buildState(loadSessions(), c, today());
+  drawKidMap($('kidmap'), c, st.cells, T, showPiece);
 }
 
 /** 칸을 누르면 이름과 네 면의 상태만(숫자·확률 없음) */
@@ -391,15 +507,15 @@ $('map-detail-close').addEventListener('click', () => ($('map-detail').hidden = 
 // 버릇 문항의 비계 단계는 ?scaffold=0|1|2 (문항의 scaffold. 나중에 판 짜기가 버릇 상태에 맞춰 붙인다)
 const devGen = import.meta.env?.DEV && new URLSearchParams(location.search).get('gen');
 if (devGen) {
-  start();
-  item = makeItem(devGen, createRng(Number(new URLSearchParams(location.search).get('seed') ?? 1)), 'dev');
-  Object.assign(item, ctx.genCell[devGen] ?? { piece: null, face: null, habits: [] }, { slot: 'dev', pred: null });
-  item.scaffold = Number(new URLSearchParams(location.search).get('scaffold') ?? 0);
-  $('prompt').replaceChildren(render(T.gens[item.gen].prompt, item.params));
-  board = makeBoard(item);
-  $('board').replaceChildren(board.el);
-  $('later').hidden = false;
-  talk.play.say(spoken(T.gens[item.gen].title ?? T.gens[item.gen].prompt, item.params)); // 몸풀기 말 대신 이 문제를 읽는다
+  start().then(() => {
+    item = makeItem(devGen, createRng(Number(new URLSearchParams(location.search).get('seed') ?? 1)), 'dev');
+    Object.assign(item, ctx.genCell[devGen] ?? { piece: null, face: null, habits: [] }, { slot: 'dev', pred: null });
+    item.scaffold = Number(new URLSearchParams(location.search).get('scaffold') ?? 0);
+    $('prompt').replaceChildren(render(T.gens[item.gen].prompt, item.params));
+    board = makeBoard(item);
+    present(board.el);
+    talk.play.say(spoken(T.gens[item.gen].title ?? T.gens[item.gen].prompt, item.params)); // 몸풀기 말 대신 이 문제를 읽는다
+  });
 } else home();
 // 오프라인에서도 열리게(https 주소에서만 켜진다. 집 와이파이 주소(http)에서는 조용히 넘어간다)
 setupOffline({ canReload: () => !$('home').hidden });

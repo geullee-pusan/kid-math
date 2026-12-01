@@ -1,8 +1,13 @@
 // 오늘의 판(Q2·Q3). 지도 상태에서 한 판의 문항을 하나씩 고른다. 순수 함수만 둔다(같은 시드·같은 기록·같은 답이면 늘 같은 판).
 // 근거: 학습전략_설계.md 2.5절·4.3절(판의 차례), 전략.md 17.2절(탐색: 정보 × 예상 정답률 띠), 17.6절(나중에, 빈 면, 잃는 표시 없음).
 //
-// 판의 차례(칸): 다시 확인 → 미뤘던 것(다른 꼴로) → 지금 단원(교과 진도선 학기)의 빈 면 → 심화 사다리(5단계, 자리만) → 탐색 → 버릇 덫
-//   칸마다 후보가 없으면 다음 칸으로 넘긴다.
+// 판의 차례(칸): 다시 확인 → 미뤘던 것(다른 꼴로) → 보완 꾸러미(4.5절) → 지금 단원(교과 진도선 학기)의 빈 면
+//   → 심화 사다리(문제은행, 깊이 2 → 3 → 4) → 탐색 → 버릇 덫
+//   칸마다 후보가 없으면 다음 칸으로 넘긴다. 버릇 덫 칸은 자리를 늘 하나 잡아 둔다(판 길이에 밀려 빠지지 않게).
+// 보완 꾸러미(설계 4.5절, 전략 16.6절): ① 예제 보기(그 틀의 "왜 그런지"를 한 줄씩, 문항 없이) → ② 같은 틀의 짝 문항
+//   → ③ 같은 조각·얼굴의 다른 틀 문항(없으면 같은 조각·얼굴의 문제은행 문항). 답은 수업 직후라 약하게 센다.
+// 심화 사다리: 교과 진도선과 그 아래 학기의 조각 가운데 "거의" 이상인 조각에 문제은행 문항을, 아이가 맞힌 깊이의 다음으로.
+//   첫 풀이가 있거나 앱에서 낸 문항은 28일 뒤에만 다시 낸다. 지금 푸는 책(book.current)과 조각 없는 문항은 내지 않는다.
 // 늘 지키는 것:
 //   - 몸풀기(pairsum)는 기록이 하나도 없는 첫 판에만. 그 뒤로는 다시 확인 문항이 쉬운 시작을 맡는다.
 //   - 잇달아 두 번 틀리면 다음은 가장 맞힐 법한 문항.
@@ -14,6 +19,7 @@ import { GENS, gradeItem, makeItem } from './items.js';
 import { FACES, SCAFFOLD_VIEWS, askableFaces, bandOf, cellKey, splitKey } from './mapdata.js';
 import { FACE_BETA, info, predicted, settledWith } from './model.js';
 import { applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
+import { BANK, bankItem, canServe, gradeBank, onMap } from './bank.js';
 import { pickTrapHabit } from './habits.js';
 import { createRng, seedFrom } from './rng.js';
 
@@ -21,7 +27,7 @@ import { createRng, seedFrom } from './rng.js';
 export const RULES = {
   maxItems: 11, // 몸풀기를 빼고 한 판에 내는 문항 수(설계 2.5절 10~12)
   minItems: 10, // 이만큼 낸 뒤에는 같은 틀을 되풀이할 칸밖에 없으면 판을 끝낸다(같은 꼴 되풀이 막기)
-  quota: { review: 2, return: 2, course: 4, ladder: 0, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
+  quota: { review: 2, return: 2, fix: 3, course: 4, ladder: 3, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
   band: [0.6, 0.85], // 예상 정답률 띠(17.2절 흥미 규칙)
   maxPerPiece: 2, // 한 판에서 같은 조각을 묻는 최대 횟수(미룬 것은 세지 않는다)
   easyAfterWrong: 2, // 잇달아 이만큼 틀리면 다음은 가장 맞힐 법한 문항
@@ -30,7 +36,7 @@ export const RULES = {
   lineBonus: 0.03, // 학교 진도선과 교과 진도선 사이(그 위 두 학기까지)의 근거 없는 칸을 먼저(설계 3.3절)
   upPerSession: 1, // 위쪽도 본다(16.4절): 탐색의 첫 문항은 선수 조각을 이미 보인 위 칸(교과 진도선 위)의 근거 없는 얼굴
 };
-export const SLOTS = ['review', 'return', 'course', 'ladder', 'explore', 'trap'];
+export const SLOTS = ['review', 'return', 'fix', 'course', 'ladder', 'explore', 'trap'];
 
 /**
  * start: state.js buildState()의 결과. ctx: mapdata.js makeContext()의 결과.
@@ -49,6 +55,11 @@ export function createSession(ctx, seed, start) {
     genLast: { ...(start?.genLast ?? {}) },
     habits: structuredClone(habits),
     trap: start ? pickTrapHabit(habits, ctx, today) : null,
+    fix: planFix(ctx, start),
+    bankSeen: { ...(start?.bankSeen ?? {}) },
+    ladder: { ...(start?.ladder ?? {}) },
+    ladderStop: {},
+    usedBank: [],
     stage: 0,
     served: {},
     askedPiece: {},
@@ -60,6 +71,33 @@ export function createSession(ctx, seed, start) {
 }
 
 const total = (state) => RULES.maxItems + (state.warm ? 1 : 0);
+
+/**
+ * 이 판의 보완 꾸러미(없으면 null). start.fixNeeds(state.js)의 첫 칸으로 짠다.
+ * 틀: 틀렸던 틀에 "왜 그런지"가 있으면 그 틀, 없으면 그 칸에서 "왜 그런지"가 있는 틀. 다른 틀: 틀렸던 틀이 남으면 그것.
+ */
+function planFix(ctx, start) {
+  for (const need of start?.fixNeeds ?? []) {
+    const gens = ctx.cellGens[need.key] ?? [];
+    if (!gens.length) continue;
+    const { piece, face } = splitKey(need.key);
+    const withWhy = gens.filter((g) => GENS[g].why);
+    const wrong = need.gen && gens.includes(need.gen) ? need.gen : null;
+    const gen = wrong && GENS[wrong].why ? wrong : withWhy[0] ?? wrong ?? gens[0];
+    const others = gens.filter((g) => g !== gen);
+    const other = wrong && others.includes(wrong) ? wrong : others[0] ?? null;
+    let otherBank = null;
+    if (!other && ctx.bank) {
+      const it = (ctx.bank.byPiece[piece] ?? [])
+        .filter((x) => x.face === face && onMap(ctx, x) && canServe(x, start.today, start.bankSeen?.[x.id]))
+        .sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id))[0];
+      otherBank = it?.id ?? null;
+    }
+    const steps = [GENS[gen].why ? 'show' : null, 'pair', other || otherBank ? 'other' : null].filter(Boolean);
+    return { key: need.key, piece, face, gen, other, otherBank, reason: need.reason, steps, i: 0 };
+  }
+  return null;
+}
 
 function bandWeight(ps) {
   const [lo, hi] = RULES.band;
@@ -188,8 +226,41 @@ function pick(ctx, state, slot) {
       }
       return list.sort(byScore)[0] ?? null;
     }
-    case 'ladder':
-      return null; // 심화 사다리(목표 카드의 다음 계단)는 5단계에서 채운다
+    case 'fix': {
+      const f = state.fix;
+      if (!f || f.i >= f.steps.length) return null;
+      const step = f.steps[f.i];
+      const c = state.cells[f.key];
+      const base = { key: f.key, piece: f.piece, face: f.face, step };
+      if (step === 'show') return { ...base, gen: f.gen, show: true, ps: null };
+      const gen = step === 'pair' ? f.gen : f.other;
+      if (gen) return { ...base, gen, ps: predicted(c.p, GENS[gen].eta, FACE_BETA[f.face]) };
+      const it = ctx.bank?.byId?.[f.otherBank];
+      return it ? { ...base, gen: 'bank', bank: it, ps: predicted(c.p, it.eta, FACE_BETA[f.face]) } : null;
+    }
+    case 'ladder': {
+      // 심화 사다리: 교과 진도선 학기에 가까운 조각부터, 맞힌 깊이의 다음 계단(2 → 3 → 4)
+      const bank = ctx.bank;
+      const ci = ctx.progress.courseIdx;
+      if (!bank || ci == null) return null;
+      const list = [];
+      for (const piece of Object.keys(bank.byPiece)) {
+        const pc = ctx.pieces[piece];
+        if (!pc || pc.sem == null || pc.sem > ci || state.ladderStop[piece] || !pieceFree(state, piece)) continue;
+        if (!['near', 'canDo', 'strong'].includes(pieceStatus(ctx, state.cells, piece, false).status)) continue;
+        const next = Math.max(BANK.ladderFrom, (state.ladder[piece] ?? 0) + 1);
+        if (next > BANK.ladderTo) continue;
+        const items = bank.byPiece[piece]
+          .filter((it) => onMap(ctx, it) && it.depth >= next && it.depth <= BANK.ladderTo && !state.usedBank.includes(it.id) && canServe(it, state.today, state.bankSeen[it.id]))
+          .sort((a, b) => a.depth - b.depth || (a.first ? 1 : 0) - (b.first ? 1 : 0) || a.id.localeCompare(b.id));
+        const it = items[0];
+        if (!it) continue;
+        const c = state.cells[cellKey(piece, it.face)];
+        list.push({ key: cellKey(piece, it.face), piece, face: it.face, gen: 'bank', bank: it, ps: predicted(c.p, it.eta, FACE_BETA[it.face]), sem: pc.sem, depth: it.depth });
+      }
+      list.sort((a, b) => b.sem - a.sem || a.depth - b.depth || ctx.pieceList.indexOf(a.piece) - ctx.pieceList.indexOf(b.piece));
+      return list[0] ?? null;
+    }
     case 'explore': {
       const list = restrictMissing(state, candidates(ctx, state));
       // 위쪽도 본다: 앞서 가는 아이에게 같은 꼴을 더 주지 않게, 판마다 한 번은 위 칸의 냄새를 맡게 한다(17.2절)
@@ -256,6 +327,13 @@ function scaffoldFor(ctx, state, gen) {
 }
 
 function build(ctx, state, c, slot, rng, id) {
+  const pred = c.ps == null ? null : Math.round(c.ps * 1000) / 1000;
+  if (c.bank) {
+    // 문제은행 문항: 기록에는 id만 남긴다(문항 글은 비공개 저장소에만 있다)
+    const it = c.bank;
+    const placed = onMap(ctx, it);
+    return Object.assign(bankItem(it, id), { piece: placed ? it.piece : null, face: placed ? it.face : null, habits: [...it.habits], scaffold: 0, slot, pred, ...(c.step ? { step: c.step } : {}) });
+  }
   const item = makeItem(c.gen, rng, id);
   const where = ctx.genCell[c.gen] ?? { piece: null, face: null, habits: [] };
   item.piece = where.piece;
@@ -264,7 +342,12 @@ function build(ctx, state, c, slot, rng, id) {
   item.scaffold = slot === 'trap' && SCAFFOLD_VIEWS.has(item.view) ? c.scaffold ?? 0 : scaffoldFor(ctx, state, c.gen);
   item.slot = slot;
   if (c.up) item.up = true;
-  item.pred = c.ps == null ? null : Math.round(c.ps * 1000) / 1000;
+  if (c.step) item.step = c.step;
+  if (c.show) {
+    // 예제 보기: 답하지 않는 화면. 그 틀의 "왜 그런지"를 한 줄씩 보인다
+    Object.assign(item, { view: 'example', kind: 'show', habits: [], scaffold: 0 });
+  }
+  item.pred = pred;
   return item;
 }
 
@@ -277,15 +360,16 @@ export function nextItem(ctx, state) {
     const item = makeItem('pairsum', rng, id);
     return Object.assign(item, { piece: null, face: null, habits: [], scaffold: 0, slot: 'warm', pred: null });
   }
-  if (state.wrongStreak >= RULES.easyAfterWrong) {
+  // 버릇 덫 칸의 자리: 덫이 아직 나오지 않았으면 마지막 자리는 덫 칸만 쓴다
+  const seats = total(state) - trapReserve(state);
+  if (state.wrongStreak >= RULES.easyAfterWrong && state.n < seats) {
     const c = easyPick(ctx, state);
     if (c) return build(ctx, state, c, 'easy', rng, id);
   }
   for (let i = state.stage; i < SLOTS.length; i++) {
     const slot = SLOTS[i];
-    if (slot === 'explore') {
-      if (state.n >= total(state) - trapReserve(state)) continue;
-    } else if ((state.served[slot] ?? 0) >= RULES.quota[slot]) continue;
+    if (slot !== 'trap' && state.n >= seats) continue;
+    if (slot !== 'explore' && (state.served[slot] ?? 0) >= RULES.quota[slot]) continue;
     const c = pick(ctx, state, slot);
     if (c) return build(ctx, state, c, slot, rng, id);
   }
@@ -298,34 +382,73 @@ export function isDone(ctx, state) {
 
 function after(state, item) {
   state.n += 1;
-  if (!state.usedGens.includes(item.gen)) state.usedGens.push(item.gen);
-  state.genLast[item.gen] = state.today;
+  if (item.gen === 'bank') {
+    if (!state.usedBank.includes(item.bank)) state.usedBank.push(item.bank);
+    state.bankSeen[item.bank] = state.today;
+  } else {
+    if (!state.usedGens.includes(item.gen)) state.usedGens.push(item.gen);
+    state.genLast[item.gen] = state.today;
+  }
   if (item.slot) state.served[item.slot] = (state.served[item.slot] ?? 0) + 1;
+  if (item.slot === 'fix' && state.fix) state.fix.i += 1;
   if (item.up) state.served.up = (state.served.up ?? 0) + 1;
   const k = SLOTS.indexOf(item.slot);
   if (k > state.stage) state.stage = k;
 }
 
+/** 기록 한 줄에 함께 적는 것: 문제은행 문항은 id·깊이·η(문항 글은 적지 않는다), 보완 꾸러미는 단계 */
+function extra(item) {
+  return {
+    ...(item.gen === 'bank' ? { bank: item.bank, depth: item.depth, eta: item.eta } : {}),
+    ...(item.step ? { step: item.step } : {}),
+  };
+}
+
 /** 답을 받는다. 새 상태를 돌려준다. meta: { ms, edits } */
 export function answer(ctx, state, item, response, meta = {}) {
-  const { correct, tags, weak } = gradeItem(item, response);
+  const bankIt = item.gen === 'bank' ? ctx.bank?.byId?.[item.bank] : null;
+  const { correct, tags, weak } = item.gen === 'bank' ? (bankIt ? gradeBank(bankIt, response) : { correct: false, tags: [] }) : gradeItem(item, response);
   const s = structuredClone(state);
   s.log.push({
     kind: 'answer', i: state.n, id: item.id, unit: item.unit ?? null, gen: item.gen, params: item.params, response, correct, tags,
     ...(weak ? { weak } : {}),
     piece: item.piece ?? null, face: item.face ?? null, habits: item.habits ?? [], scaffold: item.scaffold ?? 0, slot: item.slot ?? null,
     ...(item.pred != null ? { pred: item.pred } : {}),
+    ...extra(item),
     ...meta,
   });
   after(s, item);
   if (item.piece) {
     const key = cellKey(item.piece, item.face);
-    applyAnswer(ctx, s.cells, { gen: item.gen, correct, weak, day: s.today, key: JSON.stringify([item.gen, item.params ?? null]) });
+    const lesson = item.slot === 'fix';
+    const ekey = item.gen === 'bank' ? `bank:${item.bank}` : JSON.stringify([item.gen, item.params ?? null]);
+    applyAnswer(ctx, s.cells, {
+      gen: item.gen, correct, weak, day: s.today, key: ekey, piece: item.piece, face: item.face, eta: item.eta, bank: item.bank, slot: item.slot,
+      ...(lesson ? { lesson: true, w: BANK.lessonWeight } : {}),
+    });
     s.askedPiece[item.piece] = (s.askedPiece[item.piece] ?? 0) + 1;
     s.deferred = s.deferred.filter((x) => x.key !== key);
     s.pending = s.pending.filter((x) => x.key !== key);
+    if (item.gen === 'bank' && item.slot === 'ladder') {
+      // 맞히면 다음 계단, 틀리면 이 판에서는 그 조각의 사다리를 멈춘다
+      if (correct) s.ladder[item.piece] = Math.max(s.ladder[item.piece] ?? 0, item.depth ?? 0);
+      else s.ladderStop[item.piece] = true;
+    }
   }
   s.wrongStreak = item.slot === 'warm' ? 0 : correct ? 0 : s.wrongStreak + 1;
+  return s;
+}
+
+/** 예제 보기(보완 꾸러미 ①)를 다 봤다. 답이 아니므로 상태는 그대로이고 기록에만 남긴다 */
+export function seen(ctx, state, item, meta = {}) {
+  const s = structuredClone(state);
+  s.log.push({
+    kind: 'show', i: state.n, id: item.id, unit: null, gen: item.gen, params: item.params,
+    piece: item.piece ?? null, face: item.face ?? null, habits: [], scaffold: 0, slot: item.slot ?? null,
+    ...extra(item),
+    ...meta,
+  });
+  after(s, item);
   return s;
 }
 
@@ -335,6 +458,7 @@ export function defer(ctx, state, item, reason = null, meta = {}) {
   s.log.push({
     kind: 'defer', i: state.n, id: item.id, unit: item.unit ?? null, gen: item.gen, params: item.params, reason,
     piece: item.piece ?? null, face: item.face ?? null, habits: item.habits ?? [], scaffold: item.scaffold ?? 0, slot: item.slot ?? null,
+    ...extra(item),
     ...meta,
   });
   after(s, item);

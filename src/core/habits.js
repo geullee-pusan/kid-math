@@ -30,16 +30,18 @@ export function computeHabits(answers, ctx) {
   const out = {};
   for (const h of ctx.habits) {
     const tagSet = new Set(h.tags);
-    const st = { id: h.id, name: h.name, state: 'none', scaffold: 0, traps: 0, caught: 0, rate: null, hits: 0, last: null, lastTrap: null, run: 0, cleanDays: [], reducedDay: null };
+    const st = { id: h.id, name: h.name, state: 'none', scaffold: 0, traps: 0, caught: 0, rate: null, hits: 0, bookHits: 0, last: null, lastTrap: null, run: 0, cleanDays: [], reducedDay: null };
     const evid = [];
     for (const e of answers) {
       const isTrap = (e.trapHabits ?? []).includes(h.id);
-      const hit = (e.tags ?? []).some((t) => tagSet.has(t));
+      // 증거: 채점 표시(tags), 또는 문제집 첫 풀이에서 그 버릇의 덫이 붙은 문항을 틀림(habitHits, 찾기 단계 2.4절 1번)
+      const hit = (e.tags ?? []).some((t) => tagSet.has(t)) || (e.habitHits ?? []).includes(h.id);
       if (!isTrap && !hit) continue;
       st.last = e.day;
       if (hit) {
         st.hits += 1;
-        evid.push({ where: e.piece ?? e.gen, day: e.day });
+        if (e.src === 'book') st.bookHits += 1;
+        evid.push({ where: e.piece ?? e.bank ?? e.gen, day: e.day });
       }
       if (isTrap) {
         st.traps += 1;
@@ -107,16 +109,18 @@ export function computeHabits(answers, ctx) {
 /**
  * 오늘의 판에 낼 덫 문항의 버릇 하나(설계 4.3절). 없으면 null.
  * 차례: 있음·줄어듦 → 후보(두 판 안에 이름 붙이기 위해 한 번 더 본다) → 한 달이 지난 고쳐짐 → 앱에서 한 번도 재지 않은 버릇(찾기)
+ *   → 그 밖에 덫 문항이 있는 버릇(덫 칸은 판마다 늘 하나: 5단계, 지금모양.md "고칠 곳")
  * 같은 차례 안에서는 덫을 본 지 오래된 것부터.
  */
 export function pickTrapHabit(habits, ctx, today) {
-  const usable = ctx.habits.filter((h) => h.trapGens.length);
-  const old = (a, b) => String(habits[a.id].lastTrap ?? '').localeCompare(String(habits[b.id].lastTrap ?? ''));
+  const usable = ctx.habits.filter((h) => h.trapGens.length && habits[h.id]);
+  const old = (a, b) => String(habits[a.id].lastTrap ?? '').localeCompare(String(habits[b.id].lastTrap ?? '')) || a.id.localeCompare(b.id);
   const tiers = [
     usable.filter((h) => ['present', 'reduced'].includes(habits[h.id]?.state)),
     usable.filter((h) => habits[h.id]?.state === 'candidate'),
     usable.filter((h) => habits[h.id]?.state === 'fixed' && (!habits[h.id].lastTrap || daysBetween(habits[h.id].lastTrap, today) >= HABIT_RULES.recheckDays)),
     usable.filter((h) => habits[h.id]?.state === 'none' && habits[h.id].traps === 0),
+    usable,
   ];
   for (const t of tiers) {
     if (!t.length) continue;

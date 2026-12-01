@@ -13,6 +13,8 @@ import { koreanVoices, pickVoice, setVoicePreference, speak, stopSpeaking, voice
 import { loadPrefs, loadSessions, savePrefs } from './ui/storage.js';
 import { counts, flush } from './ui/send.js';
 import { loadSync, logPath, putFile, saveSync } from './ui/sync.js';
+import { BANK, withBank } from './core/bank.js';
+import { bankMeta, bankStale, loadLocalBank, loadStoredBank, refreshBank } from './ui/bank-store.js';
 
 // ---- 선생님 목소리 고르기 ----
 async function drawVoices() {
@@ -100,16 +102,18 @@ drawCounts();
 const $ = (id) => document.getElementById(id);
 const sessions = loadSessions().sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 
-// ---- 지도로 다시 계산한 지금 상태(Q1)와 버릇(Q4) ----
-const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
+// ---- 지도로 다시 계산한 지금 상태(Q1)와 버릇(Q4). 문제은행이 담겨 있으면 문제집 첫 풀이도 근거로 넣는다 ----
+const baseCtx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
 const today = dayOf(new Date().toISOString());
-const state = buildState(sessions, ctx, today);
+let ctx = baseCtx;
+let state = buildState(sessions, ctx, today);
 
 /** 부모 화면의 상태 이름(아이 화면과 달리 빈 곳을 그대로 적는다) */
 const PARENT_STATUS = { open: '근거 없음·아직 모름', near: '거의', strong: '튼튼', deeper: '비어 있음(다질 곳)' };
 const KID_STATUS = T.status;
 const HABIT_STATE = { none: '근거 없음', candidate: '후보', present: '있음', reduced: '줄어듦', fixed: '고쳐짐' };
-const SLOT_NAME = { warm: '몸풀기', review: '다시 확인', return: '미뤘던 것', course: '지금 단원', ladder: '심화 사다리', explore: '탐색', trap: '버릇 덫', easy: '쉬운 문항(잇단 틀림 뒤)', dev: '개발' };
+const SLOT_NAME = { warm: '몸풀기', review: '다시 확인', return: '미뤘던 것', fix: '보완 꾸러미', course: '지금 단원', ladder: '심화 사다리', explore: '탐색', trap: '버릇 덫', easy: '쉬운 문항(잇단 틀림 뒤)', dev: '개발' };
+const STEP_NAME = { show: '① 예제 보기', pair: '② 짝 문항', other: '③ 다른 틀' };
 
 function cell(tr, text, cls) {
   const td = document.createElement('td');
@@ -138,6 +142,7 @@ const laneName = (id) => ctx.lanes.find((l) => l.id === id)?.name ?? id;
 function itemName(x) {
   const where = x.piece !== undefined ? { piece: x.piece, face: x.face } : ctx.genCell[x.gen] ?? { piece: null };
   if (x.gen === 'pairsum') return '몸풀기(지도에 칠하지 않음)';
+  if (x.gen === 'bank' && !where.piece) return '문제은행(지도 조각 없음)';
   if (!where.piece) {
     const hs = x.habits ?? ctx.genCell[x.gen]?.habits ?? [];
     return hs.length ? `버릇 덫: ${hs.map((h) => ctx.habits.find((y) => y.id === h)?.name ?? h).join(', ')}` : '지도 밖 문항';
@@ -147,9 +152,10 @@ function itemName(x) {
 
 function drawState() {
   const p = ctx.progress;
-  $('state-note').textContent = `진도선: 학교 ${p.school}, 교과 ${p.course} (src/content/progress.json). 오늘 ${today}. 확률은 시작 확률(진도선 × 얼굴)에서 기록 전체를 다시 계산한 값입니다. 답한 수 0인 칸은 시작 확률 그대로입니다. 아이 화면에는 숫자 없이 "아이에게" 칸의 말만 보입니다.`;
+  $('state-note').textContent = `진도선: 학교 ${p.school}, 교과 ${p.course} (src/content/progress.json). 오늘 ${today}. 확률은 시작 확률(진도선 × 얼굴)에서 기록 전체를 다시 계산한 값입니다. 답한 수 0인 칸은 시작 확률 그대로입니다. 근거 출처: 앱 문항(세기 1), 문제은행(앱에서 낸 책 문항, 세기 1), 문제집(첫 풀이, 세기 ${BOOK_W}, 날짜가 흐리면 2026-12-01로 셈), 보완 판(수업 직후, 세기 ${LESSON_W}, 답한 수·튼튼의 근거로는 세지 않음). 아이 화면에는 숫자·출처 없이 "아이에게" 칸의 말만 보입니다.`;
   const { tbl, tb } = table(['학기', '갈래', '조각', '얼굴', '상태', '아이에게', '"안다" 확률', '답한 수', '마지막', '다음 확인', '근거 출처']);
-  const keys = Object.keys(ctx.cellGens).sort((a, b) => {
+  const touched = Object.keys(state.cells).filter((k) => state.cells[k].n > 0 || state.cells[k].src.lesson > 0);
+  const keys = [...new Set([...Object.keys(ctx.cellGens), ...touched])].sort((a, b) => {
     const [pa, fa] = a.split('|');
     const [pb, fb] = b.split('|');
     return (ctx.pieces[pa].sem ?? 99) - (ctx.pieces[pb].sem ?? 99) || ctx.pieceList.indexOf(pa) - ctx.pieceList.indexOf(pb) || FACES.indexOf(fa) - FACES.indexOf(fb);
@@ -169,24 +175,36 @@ function drawState() {
     cell(tr, String(c.n));
     cell(tr, c.last ?? '');
     cell(tr, c.due ? (c.due <= today ? `${c.due} (지남)` : c.due) : '');
-    cell(tr, c.n ? `앱 문항(${c.gens.join(', ')}), 서로 다른 문항 ${c.items.length}개, 맞힌 날 ${c.rightDays.length}일` : '없음(시작 확률)');
+    cell(tr, sourceText(c));
     tb.append(tr);
   }
   $('state').replaceChildren(tbl);
 }
 
+/** 근거 출처 한 줄(부모 화면만) */
+function sourceText(c) {
+  const parts = [];
+  if (c.src.app) parts.push(`앱 문항 ${c.src.app}(${c.gens.join(', ')})`);
+  if (c.src.bank) parts.push(`문제은행 ${c.src.bank}`);
+  if (c.src.book) parts.push(`문제집 ${c.src.book}(첫 풀이: ${c.books.join(', ')})`);
+  if (c.src.lesson) parts.push(`보완 판 ${c.src.lesson}`);
+  if (!parts.length) return '없음(시작 확률)';
+  return `${parts.join(' · ')}. 서로 다른 문항 ${c.items.length}개, 맞힌 날 ${c.rightDays.length}일`;
+}
+
 function drawHabits() {
-  const { tbl, tb } = table(['버릇', '상태', '덫 문항', '걸림', '덫에 걸린 비율', '비계 단계', '증거(표시) 수', '마지막 덫']);
+  const { tbl, tb } = table(['버릇', '상태', '덫 문항', '걸림', '덫에 걸린 비율', '비계 단계', '증거(표시) 수', '그 가운데 문제집 첫 풀이', '마지막 덫']);
   for (const h of ctx.habits) {
     const s = state.habits[h.id];
     const tr = document.createElement('tr');
     cell(tr, h.name);
     cell(tr, HABIT_STATE[s.state], s.state === 'present' ? 'no' : s.state === 'fixed' ? 'ok' : '');
-    cell(tr, h.trapGens.length ? String(s.traps) : '덫 문항 틀 없음');
+    cell(tr, h.trapGens.length || s.traps ? String(s.traps) : '덫 문항 틀 없음');
     cell(tr, String(s.caught));
     cell(tr, s.rate == null ? '' : `${Math.round(s.rate * 100)}%`);
     cell(tr, s.state === 'present' || s.state === 'reduced' ? `${s.scaffold}: ${h.scaffoldNames[s.scaffold] ?? ''}` : '');
     cell(tr, String(s.hits));
+    cell(tr, String(s.bookHits ?? 0));
     cell(tr, s.lastTrap ?? '');
     tb.append(tr);
   }
@@ -215,9 +233,13 @@ function drawSessions() {
       const tr = document.createElement('tr');
       cell(tr, String(x.i));
       cell(tr, itemName(x));
-      cell(tr, x.slot ? SLOT_NAME[x.slot] ?? x.slot : '(옛 판)');
-      cell(tr, x.gen);
-      if (x.kind === 'defer') {
+      cell(tr, x.slot ? `${SLOT_NAME[x.slot] ?? x.slot}${x.step ? ` ${STEP_NAME[x.step] ?? x.step}` : ''}` : '(옛 판)');
+      cell(tr, x.gen === 'bank' ? `문제은행 ${x.bank ?? x.params?.id ?? ''}(깊이 ${x.depth ?? '?'})` : x.gen);
+      if (x.kind === 'show') {
+        cell(tr, '예제를 봄(답 없음)');
+        cell(tr, '—');
+        cell(tr, '');
+      } else if (x.kind === 'defer') {
         cell(tr, `나중에 (${x.reason ? T.play.deferReasons[x.reason] : '고르지 않음'})`, 'defer');
         cell(tr, '—');
         cell(tr, '미룸');
@@ -245,9 +267,47 @@ function drawSessions() {
   }
 }
 
+// ---- 문제은행(비공개) 상태와 다시 읽기 ----
+const BOOK_W = BANK.bookWeight;
+const LESSON_W = BANK.lessonWeight;
+const wantLocalBank = import.meta.env?.DEV && new URLSearchParams(location.search).get('bank') === 'local';
+function drawBank(bank, note = '') {
+  const meta = bankMeta();
+  const sync = loadSync();
+  const lines = [];
+  if (wantLocalBank) lines.push(bank ? `개발 서버: 로컬 data/bank에서 읽음. 문항 ${bank.count}개, 앱에서 낼 수 있는 것 ${bank.servable}개(이 기기에 담지 않음).` : '개발 서버: 로컬 data/bank를 읽지 못했어요.');
+  else if (!sync.repo || !sync.token) lines.push('설정 없음: 위 "기록 보내기 설정"(저장소·인증키)이 있어야 읽어요. 없으면 앱은 문제은행 없이 그대로 돕니다.');
+  if (!wantLocalBank && meta) lines.push(`읽은 문항 ${meta.count}개(앱에서 낼 수 있는 것 ${meta.servable}개, 받아 둔 그림 ${meta.figures}개), 책 ${(meta.books ?? []).join(', ')}. 마지막으로 읽은 때 ${new Date(meta.at).toLocaleString('ko-KR')}.`);
+  else if (!wantLocalBank) lines.push('아직 읽은 적이 없어요.');
+  if (bank) lines.push(`상태 계산에 넣은 문제집 첫 풀이 ${state.book}개(맞음·틀림만).`);
+  if (note) lines.push(note);
+  $('bank-status').textContent = lines.join(' ');
+}
+const REASON = { nosync: '설정 없음(저장소·인증키를 먼저 저장해 주세요)', offline: '인터넷이 없어요', http: '저장소에서 거절했어요', network: '연결하지 못했어요', empty: '문제은행 파일이 없어요' };
+function redraw(bank) {
+  ctx = withBank(baseCtx, bank);
+  state = buildState(sessions, ctx, today);
+  drawState();
+  drawHabits();
+}
+async function reloadBank(force) {
+  let bank = wantLocalBank ? await loadLocalBank() : await loadStoredBank();
+  let note = '';
+  if (!wantLocalBank && (force || bankStale())) {
+    $('bank-status').textContent = '문제은행을 읽는 중…';
+    const r = await refreshBank(loadSync());
+    if (r.ok) bank = (await loadStoredBank()) ?? bank;
+    else if (force || r.reason !== 'nosync') note = `이번에는 읽지 못했어요: ${REASON[r.reason] ?? r.reason}${r.status ? ` (${r.status})` : ''}.`;
+  }
+  redraw(bank);
+  drawBank(bank, note);
+}
+$('bank-reload').addEventListener('click', () => reloadBank(true));
+
 drawState();
 drawHabits();
 drawSessions();
+reloadBank(false);
 
 $('export').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(sessions, null, 1)], { type: 'application/json' });
