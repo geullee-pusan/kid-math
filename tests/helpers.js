@@ -264,3 +264,62 @@ export function wrongAnswer(item) {
       return { ...r, n: r.n + 1 };
   }
 }
+
+/** 아무거나 찍는 학생의 답: 고르기는 아무 보기나, 놓기·색칠은 아무 칸이나, 적기는 아무 수나 */
+export function randomAnswer(item, rng) {
+  const p = item.params;
+  const pickIdx = (n) => Math.floor(rng() * n);
+  const anyInt = (lo, hi) => lo + pickIdx(hi - lo + 1);
+  const subset = (n) => [...Array(n).keys()].filter(() => rng() < 0.5);
+  const perm = (n) => {
+    const a = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) {
+      const j = pickIdx(i + 1);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  switch (item.view) {
+    case 'choice':
+    case 'figpick':
+    case 'barpick':
+      if (item.view === 'figpick' && p.multi) return { picked: subset(p.options.length) };
+      return { choice: pickIdx(p.options.length) };
+    case 'choice3':
+      return { choice: ['left', 'same', 'right'][pickIdx(3)] };
+    case 'twotier': {
+      const na = p.answers?.length ?? p.options?.length ?? 2;
+      return { answer: pickIdx(na), reason: pickIdx(p.reasons.length) };
+    }
+    case 'order':
+      return { order: perm(p.items.length) };
+    case 'pickmany':
+      return { picked: subset(p.items.length) };
+    case 'numberline':
+      return { tick: anyInt(1, (p.max ?? 2) * (p.L ?? p.d ?? 10)) };
+    case 'bars':
+      return { count: anyInt(1, (p.bars ?? 2) * (p.d ?? 4)) };
+    case 'equivbars':
+      return { count: anyInt(1, p.D ?? 12) };
+    case 'grid100':
+      return { count: anyInt(1, 100) };
+    case 'dots':
+      return { count: anyInt(1, p.N ?? 12) };
+    case 'chips':
+      return { picked: subset(p.upto ?? 9).map((x) => x + 1) };
+    case 'cards':
+      return { list: [] };
+    case 'pairsum':
+      return { a: anyInt(2, 9), b: anyInt(2, 9), c: anyInt(2, 9) };
+    case 'decin':
+      return { text: String(anyInt(1, 99) / 10) };
+    case 'numberin':
+    case 'numin':
+      return { x: anyInt(1, 30) };
+    case 'fracpair':
+      return { n1: anyInt(1, 9), d1: anyInt(2, 12), n2: anyInt(1, 9), d2: anyInt(2, 12) };
+    default:
+      // 분수 칸(fracin, picfrac, cond, densteps): 아무 분수
+      return { w: anyInt(0, 2), n: anyInt(1, 9), d: anyInt(2, 9) };
+  }
+}

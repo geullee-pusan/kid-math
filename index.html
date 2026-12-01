@@ -27,6 +27,26 @@
       </div>
       <main class="home-main">
         <button id="start" class="btn primary huge" type="button" data-t="home.start"></button>
+        <button id="open-map" class="btn big" type="button" data-t="home.map"></button>
+      </main>
+    </section>
+
+    <!-- 아이 지도: 학년-학기 계단 위의 조각과 네 면. 개수·점수·잃는 표시는 없다(17.6절) -->
+    <section id="map" class="screen" hidden>
+      <header class="top">
+        <h1 class="app-name" data-t="map.title"></h1>
+        <span class="spacer"></span>
+        <button id="map-back" class="btn small" type="button" data-t="map.back"></button>
+      </header>
+      <main class="map-main">
+        <p class="map-line" data-t="map.line"></p>
+        <p class="map-legend"><span class="fdot on"></span> <span data-t="map.seen"></span> <span class="fdot"></span> <span data-t="map.unseen"></span></p>
+        <div id="kidmap" class="kidmap"></div>
+        <div id="map-detail" class="map-detail panel" hidden role="dialog" aria-modal="false">
+          <h2 id="map-detail-name"></h2>
+          <ul id="map-detail-faces" class="detail-faces"></ul>
+          <button id="map-detail-close" class="btn" type="button" data-t="map.close"></button>
+        </div>
       </main>
     </section>
 

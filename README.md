@@ -31,7 +31,9 @@ npm run build    # dist/
 
 ## 파일
 
-- `src/core/` 순수 함수(화면 없음). `frac.js` 분수, `model.js` 진단 단위 12개와 확률 계산, `items.js` 문항 틀 23개(몸풀기 포함)와 채점·틀린 생각 표시, `session.js` 판 흐름.
+- `src/core/` 순수 함수(화면 없음). `frac.js` 분수, `model.js` 확률 수식(베이즈 갱신·정보), `mapdata.js` 지도 데이터(map.json·habits.json·progress.json)를 계산 꼴로 묶기, `state.js` 조각 × 얼굴 상태를 기록 전체에서 다시 계산(Q1), `habits.js` 버릇 상태(Q4), `items.js`·`gens-*.js` 문항 틀과 채점·틀린 생각 표시, `session.js` 오늘의 판(Q2·Q3).
+- `src/content/progress.json` 진도선(학교·교과 학기). 부모가 고친다. `habits.json`은 `data/map/habits.json`의 앱 사본(채점 표시 이름을 더함).
+- `src/ui/kidmap.js` 아이 지도 화면.
 - `src/content/explore.json` 화면 글 전부. 분수는 `[f:3/5]`, 대분수는 `[m:2|3/5]`로 적고 조사는 숫자 소리에 맞춰 자동으로 고른다.
 - `src/ui/` 화면. 큐브 선생님(`teacher-view.js`, `talker.js`, `speech.js`)과 `rng.js`는 형제 앱에서 그대로 가져왔다.
 - `tests/` 문항 틀 300개 시드 검산, 가상 학생 시험.

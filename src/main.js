@@ -1,15 +1,22 @@
-// 수학 지도: 탐색 판 시제품. 처음 화면 → 탐색 판(문항 8~12개) → 오늘 새로 보인 곳.
-// 지키는 것(전략 17.2·17.6절, 8절): 맞음·틀림을 보이지 않는다. 점수·개수·시간을 보이지 않는다.
+// 수학 지도. 처음 화면 → 오늘의 판(문항 10~12개) → 오늘 새로 보인 곳, 그리고 아이 지도.
+// 판과 지도는 지도 데이터(content/map.json·habits.json·progress.json)로 움직인다. 계산은 src/core(순수 함수)에 있고
+// 여기는 화면만 맡는다. 상태는 저장하지 않고 판 기록 전체에서 늘 다시 계산한다(설계 4.2절).
+// 지키는 것(전략 17.2·17.6절, 8절): 맞음·틀림을 보이지 않는다. 점수·개수·시간을 보이지 않는다. 잃는 표시를 하지 않는다.
 //   "나중에"는 언제든 누를 수 있고, 미룬 문항은 다른 모습으로 다시 온다. 판 끝에는 정보만 보인다.
 // 화면 글은 src/content/explore.json에 있다.
 import './app.css';
 import T from './content/explore.json';
 import look from './content/teacher-look.json';
 import teacherData from './content/teacher.json';
+import mapData from './content/map.json';
+import habitsData from './content/habits.json';
+import progressData from './content/progress.json';
 import { makeItem, whyPicture } from './core/items.js';
 import { createRng } from './core/rng.js';
-import { UNITS } from './core/model.js';
-import { answer, createSession, defer, isDone, nextItem, startProbs, summary } from './core/session.js';
+import { makeContext } from './core/mapdata.js';
+import { buildState, dayOf, touchedProbs } from './core/state.js';
+import { answer, createSession, defer, nextItem, summary } from './core/session.js';
+import { drawKidMap, faceChips } from './ui/kidmap.js';
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
@@ -20,6 +27,8 @@ import { createTalker } from './ui/talker.js';
 import { createTeacher } from './ui/teacher-view.js';
 
 const $ = (id) => document.getElementById(id);
+const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
+const today = () => dayOf(new Date().toISOString());
 const voice = teacherData.voice;
 // 말하기 전에 기기의 목소리 목록이 다 올라오기를 기다린다(파이썬 앱과 같다: 판마다 await voicesReady()).
 // 기다리지 않으면 첫 말은 목록이 빈 채로 기본 목소리로 나간다. 기본 목소리가 인터넷 음성이면
@@ -48,7 +57,7 @@ voicesReady(); // 퍼즐 앱처럼 시작하자마자 목록을 불러 두게 �
 
 let session = null;
 let item = null;
-let answered = false; // 한 문항에 답은 한 번만(2026-12-01 기록: "다 했어요"를 두 번 눌러 같은 답이 두 번 적혔다)
+let answered = false; // 한 문항에 답은 한 번만("다 했어요"를 두 번 누르면 같은 답이 두 번 적힌다)
 let board = null;
 let shownAt = 0;
 let startedAt = '';
@@ -59,7 +68,8 @@ function show(id) {
 }
 
 function persist(ended = false) {
-  saveSession({ seed: session.seed, startedAt, endedAt: ended ? new Date().toISOString() : null, probs: session.probs, log: session.log });
+  // 판 기록의 꼴은 그대로(seed, startedAt, endedAt, probs, log). probs는 이제 "조각|얼굴" → 확률(근거가 생긴 칸만)
+  saveSession({ seed: session.seed, startedAt, endedAt: ended ? new Date().toISOString() : null, probs: touchedProbs(session.cells), log: session.log });
 }
 
 // ---- 처음 화면 ----
@@ -71,8 +81,8 @@ function home() {
 
 function start() {
   talk.home.hush();
-  // 지난 판들의 기록에서 시작한다(이미 확인한 칸은 다시 묻지 않고 위 칸으로 간다)
-  session = createSession(Math.floor(Math.random() * 1e9), startProbs(loadSessions()));
+  // 지난 판들의 기록 전체에서 지금 상태를 다시 계산하고, 그 상태로 오늘의 판을 짠다
+  session = createSession(ctx, Math.floor(Math.random() * 1e9), buildState(loadSessions(), ctx, today()));
   startedAt = new Date().toISOString();
   said.why = false;
   said.hard = false;
@@ -82,8 +92,7 @@ function start() {
 
 // ---- 탐색 판 ----
 function step() {
-  if (isDone(session)) return finish();
-  item = nextItem(session);
+  item = nextItem(ctx, session);
   if (!item) return finish();
   const G = T.gens[item.gen];
   $('prompt').replaceChildren(render(G.prompt, item.params));
@@ -91,19 +100,19 @@ function step() {
   answered = false;
   $('board').replaceChildren(board.el);
   $('done').disabled = !board.ready();
-  $('later').hidden = !item.unit; // 쉬어 가기 퍼즐에는 "나중에"가 없다
+  $('later').hidden = item.slot === 'warm'; // 몸풀기 퍼즐에는 "나중에"가 없다
   $('later').disabled = false;
   $('defer-box').hidden = true;
   shownAt = performance.now();
   board.focus?.();
 
-  const unit = item.unit && UNITS[item.unit];
   let lead = '';
-  if (!item.unit) lead = session.n === 0 ? T.play.warm : T.play.rest;
-  else if (unit.face === '까닭' && !said.why) {
+  const hard = item.up || (item.piece && ctx.pieces[item.piece].sem > ctx.progress.courseIdx); // 교과 진도선 위
+  if (item.slot === 'warm') lead = T.play.warm;
+  else if (item.face === '까닭' && !said.why) {
     lead = T.play.whyFirst;
     said.why = true;
-  } else if (unit.level >= 4 && !said.hard) {
+  } else if (hard && !said.hard) {
     lead = T.play.hardFirst;
     said.hard = true;
   }
@@ -233,7 +242,7 @@ function submit() {
   $('done').disabled = true;
   $('later').disabled = true;
   talk.play.hush();
-  session = answer(session, item, board.response(), { ms: Math.round(performance.now() - shownAt), edits: board.edits });
+  session = answer(ctx, session, item, board.response(), { ms: Math.round(performance.now() - shownAt), edits: board.edits });
   persist();
   const lines = T.play.after;
   talk.play.say(lines[session.n % lines.length]);
@@ -253,7 +262,7 @@ function deferWith(reason) {
   answered = true;
   $('done').disabled = true;
   $('later').disabled = true;
-  session = defer(session, item, reason, { ms: Math.round(performance.now() - shownAt), edits: board?.edits ?? 0 });
+  session = defer(ctx, session, item, reason, { ms: Math.round(performance.now() - shownAt), edits: board?.edits ?? 0 });
   persist();
   $('defer-box').hidden = true;
   talk.play.say(T.play.deferDone);
@@ -265,27 +274,18 @@ function finish() {
   talk.play.hush();
   persist(true);
   flush(appVersion); // 판이 끝나면 기록을 올린다(설정이 없으면 건너뛴다)
-  const sum = summary(session);
+  const sum = summary(ctx, session);
   show('end');
+  // 오늘 근거가 생긴 조각과 네 면. 오늘 본 면은 진하게, 근거가 있는 면은 칠하고, 아직 안 본 면은 흐리게. 잃는 표시는 없다
   const grid = $('pieces');
   grid.replaceChildren();
-  for (const [key, name] of Object.entries(T.pieces)) {
+  for (const { piece, faces } of sum.pieces) {
     const card = document.createElement('div');
-    card.className = 'piece';
+    card.className = 'piece touched';
     const title = document.createElement('div');
     title.className = 'piece-name';
-    title.textContent = name;
-    const faces = document.createElement('div');
-    faces.className = 'faces';
-    for (const f of T.pieceFaces[key]) {
-      const chip = document.createElement('span');
-      const seen = sum.seen[key]?.includes(f);
-      chip.className = seen ? 'face seen' : 'face';
-      chip.textContent = T.faces[f];
-      faces.append(chip);
-    }
-    card.append(title, faces);
-    if (sum.seen[key]) card.classList.add('touched');
+    title.textContent = ctx.pieces[piece].name;
+    card.append(title, faceChips(T, faces, sum.seen[piece]));
     grid.append(card);
   }
   const whys = $('whys');
@@ -315,9 +315,35 @@ function finish() {
     whys.append(box);
   }
   $('why-title').hidden = sum.whys.length === 0;
-  $('next-name').textContent = sum.next ? T.pieces[sum.next] : '';
+  $('next-name').textContent = sum.next ? ctx.pieces[sum.next].name : '';
   $('next').hidden = !sum.next;
   talk.end.say(T.end.line);
+}
+
+// ---- 아이 지도 ----
+function openMap() {
+  if (reloadIfWaiting()) return;
+  talk.home.hush();
+  show('map');
+  $('map-detail').hidden = true;
+  const st = buildState(loadSessions(), ctx, today());
+  drawKidMap($('kidmap'), ctx, st.cells, T, showPiece);
+}
+
+/** 칸을 누르면 이름과 네 면의 상태만(숫자·확률 없음) */
+function showPiece(piece, faces) {
+  $('map-detail-name').textContent = ctx.pieces[piece].name;
+  const list = $('map-detail-faces');
+  list.replaceChildren();
+  for (const f of Object.keys(faces)) {
+    const li = document.createElement('li');
+    li.className = `detail-face st-${faces[f]}`;
+    const name = document.createElement('b');
+    name.textContent = T.faces[f];
+    li.append(name, ` ${T.status[faces[f]]}`);
+    list.append(li);
+  }
+  $('map-detail').hidden = false;
 }
 
 // ---- 시작 ----
@@ -357,6 +383,9 @@ $('later').addEventListener('click', later);
 $('defer-skip').addEventListener('click', () => deferWith(null));
 $('quit').addEventListener('click', finish);
 $('again').addEventListener('click', home);
+$('open-map').addEventListener('click', openMap);
+$('map-back').addEventListener('click', home);
+$('map-detail-close').addEventListener('click', () => ($('map-detail').hidden = true));
 
 // 개발 서버에서만: ?gen=틀이름 으로 그 틀의 문항 하나를 바로 띄운다(화면 점검용, 빌드에는 들어가지 않는다)
 // 버릇 문항의 비계 단계는 ?scaffold=0|1|2 (문항의 scaffold. 나중에 판 짜기가 버릇 상태에 맞춰 붙인다)
@@ -364,6 +393,7 @@ const devGen = import.meta.env?.DEV && new URLSearchParams(location.search).get(
 if (devGen) {
   start();
   item = makeItem(devGen, createRng(Number(new URLSearchParams(location.search).get('seed') ?? 1)), 'dev');
+  Object.assign(item, ctx.genCell[devGen] ?? { piece: null, face: null, habits: [] }, { slot: 'dev', pred: null });
   item.scaffold = Number(new URLSearchParams(location.search).get('scaffold') ?? 0);
   $('prompt').replaceChildren(render(T.gens[item.gen].prompt, item.params));
   board = makeBoard(item);

@@ -1,0 +1,116 @@
+{
+ "_설명": "버릇 목록(설계 2.4절, Q4). 버릇은 지도 조각이 아니라 따로 잰다. tags는 채점이 붙이는 표시 가운데 이 버릇의 증거로 치는 것. scaffold는 비계 단계(2 강 → 1 약 → 0 없음). 상태: 후보 → 있음 → 줄어듦 → 고쳐짐. 숫자는 임시. 원본은 비공개 쪽에 있고, 공개 앱에는 아이에게서 본 근거를 넣지 않는다.",
+ "rules": {
+  "candidate": "서로 다른 조각이나 다른 날에서 같은 버릇의 증거가 두 번 이상이면 후보",
+  "present": "후보 뒤 덫 문항에서 한 번 더 걸리면 있음. 비계 2로 시작",
+  "fade": "비계를 쓴 덫 문항에서 세 번 잇달아 피하면 비계를 한 단계 줄인다. 걸리면 한 단계 되돌린다",
+  "reduced": "비계 0에서 다른 날 덫을 두 번 피하면 줄어듦",
+  "fixed": "줄어듦 뒤 2~3주가 지나서도 피하면 고쳐짐. 고쳐진 버릇도 한 달에 한 번 덫 문항으로 본다"
+ },
+ "habits": [
+  {
+   "id": "condition",
+   "name": "조건 하나 놓치기",
+   "tags": [
+    "one-condition-missed",
+    "hidden-condition",
+    "boundary-in",
+    "copied-example-numbers"
+   ],
+   "scaffold": {
+    "0": "없음",
+    "1": "조건이 몇 개인지 묻기만",
+    "2": "조건마다 확인 칸"
+   }
+  },
+  {
+   "id": "listing",
+   "name": "경우 빠뜨리기",
+   "tags": [
+    "missed-cases"
+   ],
+   "scaffold": {
+    "0": "없음",
+    "1": "'하나씩 적어 보기' 단추만",
+    "2": "목록 칸을 먼저 열어 둠"
+   }
+  },
+  {
+   "id": "interval",
+   "name": "간격과 개수 거꾸로",
+   "tags": [
+    "interval-off-by-one",
+    "closed-loop",
+    "ends-missed",
+    "ends-included",
+    "closed-loop-extra",
+    "count-as-gaps"
+   ],
+   "scaffold": {
+    "0": "없음",
+    "1": "그림만",
+    "2": "개수→길이 짝 문항을 바로 앞에"
+   }
+  },
+  {
+   "id": "zero-count",
+   "name": "0 개수·자릿값 실수",
+   "tags": [
+    "place-value-zeros",
+    "unit-jump"
+   ],
+   "scaffold": {
+    "0": "없음",
+    "1": "단위 이름만",
+    "2": "자릿값 표 칸"
+   }
+  },
+  {
+   "id": "den-only",
+   "name": "분모만 통분",
+   "tags": [
+    "denominator-only",
+    "den-only",
+    "den-only-step"
+   ],
+   "scaffold": {
+    "0": "없음",
+    "1": "단계 이름만",
+    "2": "통분 단계 칸(분모 ×□, 분자 ×□)"
+   }
+  },
+  {
+   "id": "memory-answer",
+   "name": "같은 꼴에 기억으로 답하기",
+   "tags": [
+    "fast-repeat"
+   ],
+   "scaffold": {
+    "0": "되풀이를 없애는 것으로 막음(원래 문항은 4주 뒤에만)"
+   }
+  },
+  {
+   "id": "skip-last",
+   "name": "마지막 단계 넘기기",
+   "tags": [
+    "deferred-long"
+   ],
+   "scaffold": {
+    "0": "한 번에",
+    "1": "한 계단에 두 단계",
+    "2": "두세 계단으로 나눔"
+   }
+  },
+  {
+   "id": "answer-reason",
+   "name": "답과 까닭 엇갈림",
+   "tags": [
+    "answer-reason-conflict"
+   ],
+   "scaffold": {
+    "0": "그대로",
+    "1": "보기에 친구의 답을 함께 보임"
+   }
+  }
+ ]
+}

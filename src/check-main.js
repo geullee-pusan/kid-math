@@ -1,8 +1,13 @@
-// 부모용 기록 보기. 판마다 문항, 아이의 답, 채점, 틀린 생각 표시, 미룬 까닭, 끝의 "안다" 확률을 보인다.
+// 부모용 화면. 지도로 다시 계산한 지금 상태(조각 × 얼굴: 확률·답한 수·마지막·다음 확인·근거), 버릇(상태·덫에 걸린 비율·비계),
+// 지난 판 기록(문항, 아이의 답, 채점, 틀린 생각 표시, 미룬 까닭, 예측)을 보인다. 계산은 src/core(아이 화면과 같은 함수).
 import './app.css';
 import './check.css';
 import T from './content/explore.json';
-import { UNITS } from './core/model.js';
+import mapData from './content/map.json';
+import habitsData from './content/habits.json';
+import progressData from './content/progress.json';
+import { FACES, makeContext } from './core/mapdata.js';
+import { buildState, dayOf, faceStatus, kidFaceStatus } from './core/state.js';
 import teacherData from './content/teacher.json';
 import { koreanVoices, pickVoice, setVoicePreference, speak, stopSpeaking, voicesReady } from './ui/speech.js';
 import { loadPrefs, loadSessions, savePrefs } from './ui/storage.js';
@@ -95,69 +100,154 @@ drawCounts();
 const $ = (id) => document.getElementById(id);
 const sessions = loadSessions().sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 
+// ---- 지도로 다시 계산한 지금 상태(Q1)와 버릇(Q4) ----
+const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
+const today = dayOf(new Date().toISOString());
+const state = buildState(sessions, ctx, today);
+
+/** 부모 화면의 상태 이름(아이 화면과 달리 빈 곳을 그대로 적는다) */
+const PARENT_STATUS = { open: '근거 없음·아직 모름', near: '거의', strong: '튼튼', deeper: '비어 있음(다질 곳)' };
+const KID_STATUS = T.status;
+const HABIT_STATE = { none: '근거 없음', candidate: '후보', present: '있음', reduced: '줄어듦', fixed: '고쳐짐' };
+const SLOT_NAME = { warm: '몸풀기', review: '다시 확인', return: '미뤘던 것', course: '지금 단원', ladder: '심화 사다리', explore: '탐색', trap: '버릇 덫', easy: '쉬운 문항(잇단 틀림 뒤)', dev: '개발' };
+
 function cell(tr, text, cls) {
   const td = document.createElement('td');
   td.textContent = text;
   if (cls) td.className = cls;
   tr.append(td);
 }
+function table(headers) {
+  const tbl = document.createElement('table');
+  const tr = document.createElement('tr');
+  for (const h of headers) {
+    const th = document.createElement('th');
+    th.textContent = h;
+    tr.append(th);
+  }
+  const thead = document.createElement('thead');
+  thead.append(tr);
+  const tb = document.createElement('tbody');
+  tbl.append(thead, tb);
+  return { tbl, tb };
+}
+const pieceName = (id) => ctx.pieces[id]?.name ?? id;
+const laneName = (id) => ctx.lanes.find((l) => l.id === id)?.name ?? id;
 
-function unitName(u) {
-  if (!u) return '쉬어 가기';
-  const x = UNITS[u];
-  return `${T.pieces[x.piece]} · ${T.faces[x.face]}`;
+/** 기록 한 줄이 재는 칸의 이름. 옛 기록(조각 칸이 없음)은 gen으로 붙인다. 몸풀기와 조각 없는 덫 문항은 따로 이름 */
+function itemName(x) {
+  const where = x.piece !== undefined ? { piece: x.piece, face: x.face } : ctx.genCell[x.gen] ?? { piece: null };
+  if (x.gen === 'pairsum') return '몸풀기(지도에 칠하지 않음)';
+  if (!where.piece) {
+    const hs = x.habits ?? ctx.genCell[x.gen]?.habits ?? [];
+    return hs.length ? `버릇 덫: ${hs.map((h) => ctx.habits.find((y) => y.id === h)?.name ?? h).join(', ')}` : '지도 밖 문항';
+  }
+  return `${pieceName(where.piece)} · ${T.faces[where.face]}`;
 }
 
-const box = $('sessions');
-if (!sessions.length) box.textContent = '아직 기록이 없습니다.';
-for (const s of sessions) {
-  const sec = document.createElement('section');
-  sec.className = 'panel sess';
-  const h = document.createElement('h2');
-  h.textContent = `${new Date(s.startedAt).toLocaleString('ko-KR')} ${s.endedAt ? '' : '(끝나지 않음)'}`;
-  sec.append(h);
-
-  const tbl = document.createElement('table');
-  tbl.innerHTML = '<thead><tr><th>#</th><th>단위</th><th>틀</th><th>아이의 답</th><th>채점</th><th>틀린 생각·신호</th><th>시간(초)</th><th>고침</th></tr></thead>';
-  const tb = document.createElement('tbody');
-  for (const x of s.log) {
+function drawState() {
+  const p = ctx.progress;
+  $('state-note').textContent = `진도선: 학교 ${p.school}, 교과 ${p.course} (src/content/progress.json). 오늘 ${today}. 확률은 시작 확률(진도선 × 얼굴)에서 기록 전체를 다시 계산한 값입니다. 답한 수 0인 칸은 시작 확률 그대로입니다. 아이 화면에는 숫자 없이 "아이에게" 칸의 말만 보입니다.`;
+  const { tbl, tb } = table(['학기', '갈래', '조각', '얼굴', '상태', '아이에게', '"안다" 확률', '답한 수', '마지막', '다음 확인', '근거 출처']);
+  const keys = Object.keys(ctx.cellGens).sort((a, b) => {
+    const [pa, fa] = a.split('|');
+    const [pb, fb] = b.split('|');
+    return (ctx.pieces[pa].sem ?? 99) - (ctx.pieces[pb].sem ?? 99) || ctx.pieceList.indexOf(pa) - ctx.pieceList.indexOf(pb) || FACES.indexOf(fa) - FACES.indexOf(fb);
+  });
+  for (const k of keys) {
+    const [piece, face] = k.split('|');
+    const c = state.cells[k];
     const tr = document.createElement('tr');
-    cell(tr, String(x.i));
-    cell(tr, unitName(x.unit));
-    cell(tr, x.gen);
-    if (x.kind === 'defer') {
-      cell(tr, `나중에 (${x.reason ? T.play.deferReasons[x.reason] : '고르지 않음'})`, 'defer');
-      cell(tr, '—');
-      cell(tr, '미룸');
-    } else {
-      cell(tr, JSON.stringify(x.response));
-      cell(tr, x.correct ? '○' : '×', x.correct ? 'ok' : 'no');
-      cell(tr, (x.tags ?? []).join(', '));
-    }
-    cell(tr, x.ms != null ? (x.ms / 1000).toFixed(1) : '');
-    cell(tr, x.edits != null ? String(x.edits) : '');
+    const st = faceStatus(c);
+    cell(tr, ctx.pieces[piece].grade);
+    cell(tr, laneName(ctx.pieces[piece].lane));
+    cell(tr, pieceName(piece));
+    cell(tr, T.faces[face]);
+    cell(tr, PARENT_STATUS[st], st === 'strong' ? 'ok' : st === 'deeper' ? 'no' : '');
+    cell(tr, KID_STATUS[kidFaceStatus(c)]);
+    cell(tr, c.p.toFixed(2));
+    cell(tr, String(c.n));
+    cell(tr, c.last ?? '');
+    cell(tr, c.due ? (c.due <= today ? `${c.due} (지남)` : c.due) : '');
+    cell(tr, c.n ? `앱 문항(${c.gens.join(', ')}), 서로 다른 문항 ${c.items.length}개, 맞힌 날 ${c.rightDays.length}일` : '없음(시작 확률)');
     tb.append(tr);
   }
-  tbl.append(tb);
-  sec.append(tbl);
-
-  const ph = document.createElement('h3');
-  ph.textContent = '판 끝의 "안다" 확률 (0.85 위: 근거 있음, 0.15 아래: 비어 있음, 그 사이: 아직 모름)';
-  sec.append(ph);
-  const pt = document.createElement('table');
-  pt.innerHTML = '<thead><tr><th>단위</th><th>성취기준</th><th>확률</th></tr></thead>';
-  const pb = document.createElement('tbody');
-  for (const [u, p] of Object.entries(s.probs ?? {})) {
-    const tr = document.createElement('tr');
-    cell(tr, unitName(u));
-    cell(tr, UNITS[u]?.std ?? '성취기준 밖(전략)');
-    cell(tr, p.toFixed(2), p > 0.85 ? 'ok' : p < 0.15 ? 'no' : '');
-    pb.append(tr);
-  }
-  pt.append(pb);
-  sec.append(pt);
-  box.append(sec);
+  $('state').replaceChildren(tbl);
 }
+
+function drawHabits() {
+  const { tbl, tb } = table(['버릇', '상태', '덫 문항', '걸림', '덫에 걸린 비율', '비계 단계', '증거(표시) 수', '마지막 덫']);
+  for (const h of ctx.habits) {
+    const s = state.habits[h.id];
+    const tr = document.createElement('tr');
+    cell(tr, h.name);
+    cell(tr, HABIT_STATE[s.state], s.state === 'present' ? 'no' : s.state === 'fixed' ? 'ok' : '');
+    cell(tr, h.trapGens.length ? String(s.traps) : '덫 문항 틀 없음');
+    cell(tr, String(s.caught));
+    cell(tr, s.rate == null ? '' : `${Math.round(s.rate * 100)}%`);
+    cell(tr, s.state === 'present' || s.state === 'reduced' ? `${s.scaffold}: ${h.scaffoldNames[s.scaffold] ?? ''}` : '');
+    cell(tr, String(s.hits));
+    cell(tr, s.lastTrap ?? '');
+    tb.append(tr);
+  }
+  $('habits').replaceChildren(tbl);
+}
+
+/** 판 하나의 예측 보정: 낸 문항의 예상 정답률(pred)과 실제(맞음 1, 틀림 0)의 차이 제곱 평균(브라이어 점수, 낮을수록 잘 맞힘) */
+function brier(log) {
+  const xs = log.filter((x) => x.kind === 'answer' && typeof x.pred === 'number');
+  if (!xs.length) return null;
+  return xs.reduce((a, x) => a + (x.pred - (x.correct ? 1 : 0)) ** 2, 0) / xs.length;
+}
+
+function drawSessions() {
+  const box = $('sessions');
+  if (!sessions.length) box.textContent = '아직 기록이 없습니다.';
+  for (const s of sessions) {
+    const sec = document.createElement('section');
+    sec.className = 'panel sess';
+    const h = document.createElement('h2');
+    const b = brier(s.log ?? []);
+    h.textContent = `${new Date(s.startedAt).toLocaleString('ko-KR')} ${s.endedAt ? '' : '(끝나지 않음)'}${b == null ? '' : ` · 예측 보정(브라이어) ${b.toFixed(3)}`}`;
+    sec.append(h);
+    const { tbl, tb } = table(['#', '칸(조각 · 얼굴)', '판의 칸', '틀', '아이의 답', '채점', '틀린 생각·신호', '비계', '예측', '시간(초)', '고침']);
+    for (const x of s.log ?? []) {
+      const tr = document.createElement('tr');
+      cell(tr, String(x.i));
+      cell(tr, itemName(x));
+      cell(tr, x.slot ? SLOT_NAME[x.slot] ?? x.slot : '(옛 판)');
+      cell(tr, x.gen);
+      if (x.kind === 'defer') {
+        cell(tr, `나중에 (${x.reason ? T.play.deferReasons[x.reason] : '고르지 않음'})`, 'defer');
+        cell(tr, '—');
+        cell(tr, '미룸');
+      } else {
+        cell(tr, JSON.stringify(x.response));
+        cell(tr, x.correct ? '○' : '×', x.correct ? 'ok' : 'no');
+        cell(tr, (x.tags ?? []).join(', '));
+      }
+      cell(tr, x.scaffold ? String(x.scaffold) : '');
+      cell(tr, typeof x.pred === 'number' ? x.pred.toFixed(2) : '');
+      cell(tr, x.ms != null ? (x.ms / 1000).toFixed(1) : '');
+      cell(tr, x.edits != null ? String(x.edits) : '');
+      tb.append(tr);
+    }
+    sec.append(tbl);
+    // 그 판이 끝날 때 적어 둔 확률(옛 판은 옛 단위 이름 U1~U20). 지금 상태는 위 표가 기록 전체에서 다시 계산한 값이다
+    const probs = Object.entries(s.probs ?? {});
+    if (probs.length) {
+      const pp = document.createElement('p');
+      pp.className = 'muted';
+      pp.textContent = `판 끝에 적어 둔 확률: ${probs.map(([k, v]) => `${k.includes('|') ? `${pieceName(k.split('|')[0])}·${T.faces[k.split('|')[1]] ?? ''}` : `옛 단위 ${k}`} ${Number(v).toFixed(2)}`).join(', ')}`;
+      sec.append(pp);
+    }
+    box.append(sec);
+  }
+}
+
+drawState();
+drawHabits();
+drawSessions();
 
 $('export').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(sessions, null, 1)], { type: 'application/json' });

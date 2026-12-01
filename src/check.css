@@ -17,3 +17,4 @@ td.defer { color: var(--muted); }
 .syncform input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; }
 .syncform .row { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .build { font-size: 15px; opacity: 0.85; }
+.wide { overflow-x: auto; }

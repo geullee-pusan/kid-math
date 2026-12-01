@@ -36,7 +36,17 @@
         <p class="muted">기기마다 쓸 수 있는 목소리가 다릅니다. 들어 보고 어린이 목소리처럼 들리는 것을 고르세요. 기본은 기기 목소리라 인터넷 없이 됩니다. 윈도우 PC의 기기 목소리(Microsoft)는 높낮이가 바뀌지 않아 어른 목소리로 들립니다. 그 PC에서 어린이 목소리가 필요하면 "Google 한국의(인터넷)"를 고르세요. 그때만 문장이 Google로 갑니다.</p>
         <div id="voices" class="voices"></div>
       </section>
-      <p class="muted">이 기기의 브라우저에 저장된 탐색 판 기록입니다. 아이 화면에는 맞음·틀림이 보이지 않지만 여기에는 보입니다.</p>
+      <section class="panel sess">
+        <h2>지금 모양(Q1): 조각 × 얼굴</h2>
+        <p id="state-note" class="muted"></p>
+        <div id="state" class="wide"></div>
+      </section>
+      <section class="panel sess">
+        <h2>버릇(Q4)</h2>
+        <p class="muted">덫 문항 = 그 버릇이 있으면 틀리게 되는 문항. 비계 단계 2 → 1 → 0으로 거둡니다. 아이에게는 버릇을 이름으로 부르지 않습니다.</p>
+        <div id="habits" class="wide"></div>
+      </section>
+      <p class="muted">이 기기의 브라우저에 저장된 판 기록입니다. 아이 화면에는 맞음·틀림이 보이지 않지만 여기에는 보입니다. "예측"은 그 문항을 맞힐 확률을 앱이 미리 짐작한 값입니다.</p>
       <div id="sessions"></div>
       <button id="export" class="btn" type="button">기록 내려받기(JSON)</button>
     </main>

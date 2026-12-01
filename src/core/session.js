@@ -1,25 +1,65 @@
-// 탐색 판 한 번의 흐름. 순수 함수만 둔다(같은 시드와 같은 답이면 늘 같은 판).
-// 근거: docs/전략.md 17.2절(탐색 판), 17.6절 장치 4("나중에"), 16.4절(반반 나누기).
-import { GENS, gensFor, gradeItem, makeItem } from './items.js';
-import { BETA, UNITS, history, info, predicted, priors, settledWith, update } from './model.js';
+// 오늘의 판(Q2·Q3). 지도 상태에서 한 판의 문항을 하나씩 고른다. 순수 함수만 둔다(같은 시드·같은 기록·같은 답이면 늘 같은 판).
+// 근거: 학습전략_설계.md 2.5절·4.3절(판의 차례), 전략.md 17.2절(탐색: 정보 × 예상 정답률 띠), 17.6절(나중에, 빈 면, 잃는 표시 없음).
+//
+// 판의 차례(칸): 다시 확인 → 미뤘던 것(다른 꼴로) → 지금 단원(교과 진도선 학기)의 빈 면 → 심화 사다리(5단계, 자리만) → 탐색 → 버릇 덫
+//   칸마다 후보가 없으면 다음 칸으로 넘긴다.
+// 늘 지키는 것:
+//   - 몸풀기(pairsum)는 기록이 하나도 없는 첫 판에만. 그 뒤로는 다시 확인 문항이 쉬운 시작을 맡는다.
+//   - 잇달아 두 번 틀리면 다음은 가장 맞힐 법한 문항.
+//   - "나중에"는 틀린 증거가 아니다. 미룬 칸은 다른 문항이 지난 뒤 다른 틀로 돌아온다(다음 판이면 앞쪽에).
+//   - 같은 조각은 한 판에 두 번까지(미룬 것은 세지 않는다). 같은 틀은 한 판에 한 번(그 칸에 다른 틀이 있으면).
+//   - 얼굴마다 판에 한 번은 나온다(빈 면은 판마다 한 번).
+//   - 문항이 있는 칸(map.gens에 틀이 있는 조각·얼굴)만 후보다.
+import { GENS, gradeItem, makeItem } from './items.js';
+import { FACES, SCAFFOLD_VIEWS, askableFaces, bandOf, cellKey, splitKey } from './mapdata.js';
+import { FACE_BETA, info, predicted, settledWith } from './model.js';
+import { applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
+import { pickTrapHabit } from './habits.js';
 import { createRng, seedFrom } from './rng.js';
 
 /** 판의 규칙. 모두 임시 */
 export const RULES = {
-  maxItems: 12, // 쉬운 시작을 빼고 한 판에 내는 문항 수(17.2절: 8~12개)
+  maxItems: 11, // 몸풀기를 빼고 한 판에 내는 문항 수(설계 2.5절 10~12)
+  minItems: 10, // 이만큼 낸 뒤에는 같은 틀을 되풀이할 칸밖에 없으면 판을 끝낸다(같은 꼴 되풀이 막기)
+  quota: { review: 2, return: 2, course: 4, ladder: 0, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
   band: [0.6, 0.85], // 예상 정답률 띠(17.2절 흥미 규칙)
-  maxPerUnit: 2, // 한 판에서 같은 단위를 묻는 최대 횟수(미룬 것은 세지 않는다)
-  easyAfterWrong: 2, // 잇달아 이만큼 틀리면 다음은 거의 확실히 맞을 문항
-  easyFloor: 0.85, // 쉬운 문항이 이 값보다 낮으면 쉬어 가기(지도 밖 퍼즐)를 낸다
+  maxPerPiece: 2, // 한 판에서 같은 조각을 묻는 최대 횟수(미룬 것은 세지 않는다)
+  easyAfterWrong: 2, // 잇달아 이만큼 틀리면 다음은 가장 맞힐 법한 문항
   returnGap: 2, // 미룬 문항은 다른 문항이 이만큼 지난 뒤에 돌아온다
+  reviewMinP: 0.6, // 다시 확인은 안다고 본 칸만(쉽게 시작). 낮은 칸은 지금 단원·탐색이 맡는다
+  lineBonus: 0.03, // 학교 진도선과 교과 진도선 사이(그 위 두 학기까지)의 근거 없는 칸을 먼저(설계 3.3절)
+  upPerSession: 1, // 위쪽도 본다(16.4절): 탐색의 첫 문항은 선수 조각을 이미 보인 위 칸(교과 진도선 위)의 근거 없는 얼굴
 };
+export const SLOTS = ['review', 'return', 'course', 'ladder', 'explore', 'trap'];
 
-/** start: 시작 확률표, 또는 startProbs()가 준 { probs, counts } */
-export function createSession(seed, start = priors()) {
-  const probs = start.probs ?? start;
-  const counts = start.counts ?? {};
-  return { seed, n: 0, probs: { ...probs }, counts: { ...counts }, asked: {}, used: {}, deferred: [], wrongStreak: 0, log: [] };
+/**
+ * start: state.js buildState()의 결과. ctx: mapdata.js makeContext()의 결과.
+ * 판의 상태는 데이터만 담는다(structuredClone으로 복사한다).
+ */
+export function createSession(ctx, seed, start) {
+  const today = start?.today ?? '1970-01-01';
+  const habits = start?.habits ?? {};
+  return {
+    seed,
+    today,
+    n: 0,
+    cells: structuredClone(start?.cells ?? initCells(ctx)),
+    warm: !start?.hasRecords,
+    pending: structuredClone(start?.pending ?? []),
+    genLast: { ...(start?.genLast ?? {}) },
+    habits: structuredClone(habits),
+    trap: start ? pickTrapHabit(habits, ctx, today) : null,
+    stage: 0,
+    served: {},
+    askedPiece: {},
+    usedGens: [],
+    deferred: [],
+    wrongStreak: 0,
+    log: [],
+  };
 }
+
+const total = (state) => RULES.maxItems + (state.warm ? 1 : 0);
 
 function bandWeight(ps) {
   const [lo, hi] = RULES.band;
@@ -28,131 +68,327 @@ function bandWeight(ps) {
   return Math.exp(-12 * dist);
 }
 
-/** 단위에 쓸 틀 하나: 이 판에서 아직 안 쓴 틀을 먼저, 미룬 적이 있으면 그때와 다른 틀을 */
-function genFor(state, unit) {
-  const all = gensFor(unit);
-  const used = state.used[unit] ?? [];
-  const fresh = all.filter((g) => !used.includes(g));
-  return (fresh.length ? fresh : all)[0];
+/** 이 칸에 쓸 틀: 이 판에서 아직 안 쓴 틀, 미룬 틀은 피하고, 그 가운데 가장 오래전에 낸 것 */
+function genFor(ctx, state, key) {
+  const all = ctx.cellGens[key] ?? [];
+  if (!all.length) return null;
+  const avoid = state.deferred.find((x) => x.key === key)?.gen ?? state.pending.find((x) => x.key === key)?.gen;
+  let pool = all.filter((g) => g !== avoid);
+  if (!pool.length) pool = all;
+  const fresh = pool.filter((g) => !state.usedGens.includes(g));
+  const repeat = fresh.length === 0;
+  if (!repeat) pool = fresh;
+  const last = (g) => state.genLast[g] ?? '';
+  const gen = [...pool].sort((a, b) => last(a).localeCompare(last(b)))[0];
+  return { gen, repeat };
 }
 
-/** 지금 물을 수 있는 단위들과 그 틀, 예상 정답률, 점수 */
-export function candidates(state) {
+function pieceFree(state, piece) {
+  return !piece || (state.askedPiece[piece] ?? 0) < RULES.maxPerPiece;
+}
+
+function waiting(state, key) {
+  const d = state.deferred.find((x) => x.key === key);
+  return d && state.n - d.at <= RULES.returnGap;
+}
+
+/** 한 칸의 후보(틀, 예상 정답률, 정보). 물을 수 없으면 null */
+function cand(ctx, state, key) {
+  const { piece, face } = splitKey(key);
+  if (!pieceFree(state, piece) || waiting(state, key)) return null;
+  const g = genFor(ctx, state, key);
+  if (!g) return null;
+  const c = state.cells[key];
+  const eta = GENS[g.gen].eta;
+  const ps = predicted(c.p, eta, FACE_BETA[face]);
+  return { key, piece, face, gen: g.gen, repeat: g.repeat, p: c.p, ps, info: info(c.p, eta, FACE_BETA[face]) };
+}
+
+/** 이 후보가 같은 틀 되풀이인데, 판이 이미 충분히 길면 내지 않는다 */
+function tooMuchRepeat(state, x) {
+  return x.repeat && state.n - (state.warm ? 1 : 0) >= RULES.minItems;
+}
+
+function askableKeys(ctx) {
+  return Object.keys(ctx.cellGens);
+}
+
+/** 탐색 칸의 후보와 점수(정보 × 예상 정답률 띠, 17.2절). 정해진 칸은 빼고 */
+export function candidates(ctx, state) {
   const out = [];
-  for (const unit of Object.keys(UNITS)) {
-    const p = state.probs[unit];
-    if (settledWith(p, state.counts?.[unit] ?? 0)) continue;
-    if ((state.asked[unit] ?? 0) >= RULES.maxPerUnit) continue;
-    const d = state.deferred.find((x) => x.unit === unit);
-    if (d && state.n - d.at <= RULES.returnGap) continue;
-    const gen = genFor(state, unit);
-    const eta = GENS[gen].eta;
-    const ps = predicted(p, eta);
-    const score = info(p, eta) * bandWeight(ps) + UNITS[unit].level * 0.01 + (d ? 0.05 : 0);
-    out.push({ unit, gen, ps, score });
+  for (const key of askableKeys(ctx)) {
+    const c = state.cells[key];
+    if (settledWith(c.p, c.items.length)) continue;
+    const x = cand(ctx, state, key);
+    if (!x || tooMuchRepeat(state, x)) continue;
+    const band = bandOf(ctx, x.piece);
+    const between = c.n === 0 && band !== 'far' ? RULES.lineBonus : 0;
+    const back = state.deferred.some((d) => d.key === key) ? 0.05 : 0;
+    const sem = ctx.pieces[x.piece].sem ?? 0;
+    x.score = x.info * bandWeight(x.ps) + between + back + sem * 0.001 - (x.repeat ? 0.5 : 0);
+    out.push(x);
   }
   return out;
 }
 
-export function isDone(state) {
-  return state.n > RULES.maxItems || (state.n > 0 && candidates(state).length === 0);
+/** 아직 이 판에 한 번도 나오지 않은 얼굴(물을 수 있는 칸이 남은 것만) */
+export function missingFaces(state, list) {
+  const done = new Set(state.log.filter((x) => x.face).map((x) => x.face));
+  return [...new Set(list.map((c) => c.face))].filter((f) => !done.has(f));
 }
 
-/** 다음 문항. 처음과 잇단 틀림 뒤에는 쉬운 것 */
-export function nextItem(state) {
+function trapCovered(state) {
+  if (!state.trap) return true;
+  return state.log.some((x) => (x.habits ?? []).includes(state.trap.habit));
+}
+function trapReserve(state) {
+  return state.trap && !(state.served.trap > 0) && !trapCovered(state) ? 1 : 0;
+}
+
+const byScore = (a, b) => b.score - a.score || a.key.localeCompare(b.key);
+
+function pick(ctx, state, slot) {
+  const course = ctx.progress.course;
+  switch (slot) {
+    case 'review': {
+      // 다시 확인 날이 지난 칸 가운데 가장 오래된 것. 같으면 맞힐 법한 것부터(쉽게 시작)
+      const list = [];
+      for (const key of askableKeys(ctx)) {
+        const c = state.cells[key];
+        if (c.n === 0 || !c.due || c.due > state.today || c.p < RULES.reviewMinP) continue;
+        const x = cand(ctx, state, key);
+        if (x) list.push({ ...x, due: c.due });
+      }
+      list.sort((a, b) => a.due.localeCompare(b.due) || b.ps - a.ps || a.key.localeCompare(b.key));
+      return list[0] ?? null;
+    }
+    case 'return': {
+      // 지난 판에서 "나중에"를 누른 칸. 다른 틀로 앞쪽에 돌아온다(17.6절 장치 4)
+      const list = [];
+      for (const d of state.pending) {
+        if (!ctx.cellGens[d.key]) continue;
+        const x = cand(ctx, state, d.key);
+        if (x) list.push({ ...x, day: d.day });
+      }
+      list.sort((a, b) => a.day.localeCompare(b.day) || a.key.localeCompare(b.key));
+      return list[0] ?? null;
+    }
+    case 'course': {
+      // 교과 진도선 학기의 빈 면: 아직 0.85를 넘지 않은 칸. 근거가 하나도 없는 면을 먼저
+      const list = [];
+      for (const key of askableKeys(ctx)) {
+        const { piece } = splitKey(key);
+        if (ctx.pieces[piece].grade !== course) continue;
+        const c = state.cells[key];
+        if (c.p > 0.85 || settledWith(c.p, c.items.length)) continue;
+        const x = cand(ctx, state, key);
+        if (!x || tooMuchRepeat(state, x)) continue;
+        x.score = (c.n === 0 ? 1 : 0) + x.info * bandWeight(x.ps) - (x.repeat ? 0.5 : 0);
+        list.push(x);
+      }
+      return list.sort(byScore)[0] ?? null;
+    }
+    case 'ladder':
+      return null; // 심화 사다리(목표 카드의 다음 계단)는 5단계에서 채운다
+    case 'explore': {
+      const list = restrictMissing(state, candidates(ctx, state));
+      // 위쪽도 본다: 앞서 가는 아이에게 같은 꼴을 더 주지 않게, 판마다 한 번은 위 칸의 냄새를 맡게 한다(17.2절)
+      if ((state.served.up ?? 0) < RULES.upPerSession) {
+        const up = list.filter((x) => isUpFrontier(ctx, state, x));
+        if (up.length) return { ...up.sort((a, b) => b.info - a.info || a.key.localeCompare(b.key))[0], up: true };
+      }
+      return list.sort(byScore)[0] ?? null;
+    }
+    case 'trap': {
+      if (!state.trap || trapCovered(state)) return null;
+      const h = ctx.habits.find((x) => x.id === state.trap.habit);
+      if (!h) return null;
+      const last = (g) => state.genLast[g] ?? '';
+      let gens = h.trapGens.filter((g) => pieceFree(state, ctx.genCell[g].piece));
+      if (state.trap.scaffold > 0 && gens.some((g) => SCAFFOLD_VIEWS.has(GENS[g].view))) gens = gens.filter((g) => SCAFFOLD_VIEWS.has(GENS[g].view));
+      const fresh = gens.filter((g) => !state.usedGens.includes(g));
+      const gen = [...(fresh.length ? fresh : gens)].sort((a, b) => last(a).localeCompare(last(b)) || a.localeCompare(b))[0];
+      if (!gen) return null;
+      const { piece, face } = ctx.genCell[gen];
+      const key = piece ? cellKey(piece, face) : null;
+      const c = key ? state.cells[key] : null;
+      const ps = c ? predicted(c.p, GENS[gen].eta, FACE_BETA[face]) : null;
+      return { key, piece, face, gen, ps, scaffold: state.trap.scaffold };
+    }
+    default:
+      return null;
+  }
+}
+
+/** 교과 진도선 위의 근거 없는 칸인데, 엄격한 선수 조각마다 어느 면이든 "거의" 이상을 보였다(선수가 없으면 아니다) */
+function isUpFrontier(ctx, state, x) {
+  const sem = ctx.pieces[x.piece].sem;
+  if (sem == null || sem <= ctx.progress.courseIdx || state.cells[x.key].n > 0) return false;
+  const pre = ctx.strictPre[x.piece] ?? [];
+  return pre.length > 0 && pre.every((id) => FACES.some((f) => ['near', 'strong'].includes(faceStatus(state.cells[cellKey(id, f)]))));
+}
+
+/** 빈 면은 판마다 한 번: 남은 자리가 빠진 얼굴 수만큼이 되면 그 얼굴에서만 고른다 */
+function restrictMissing(state, list) {
+  const missing = missingFaces(state, list);
+  if (!missing.length) return list;
+  const remaining = total(state) - state.n - trapReserve(state);
+  if (remaining > missing.length) return list;
+  return list.filter((c) => missing.includes(c.face));
+}
+
+function easyPick(ctx, state) {
+  const list = [];
+  for (const key of askableKeys(ctx)) {
+    const x = cand(ctx, state, key);
+    if (x) list.push(x);
+  }
+  list.sort((a, b) => (a.repeat - b.repeat) || b.ps - a.ps || a.key.localeCompare(b.key));
+  return list[0] ?? null;
+}
+
+/** 이 틀이 지금 "있음"인 버릇의 덫이면 그 비계 단계(그 꼴이 비계를 그릴 수 있을 때만) */
+function scaffoldFor(ctx, state, gen) {
+  if (!SCAFFOLD_VIEWS.has(GENS[gen].view)) return 0;
+  let s = 0;
+  for (const h of ctx.genCell[gen]?.habits ?? []) if (state.habits[h]?.state === 'present') s = Math.max(s, state.habits[h].scaffold);
+  return s;
+}
+
+function build(ctx, state, c, slot, rng, id) {
+  const item = makeItem(c.gen, rng, id);
+  const where = ctx.genCell[c.gen] ?? { piece: null, face: null, habits: [] };
+  item.piece = where.piece;
+  item.face = where.face;
+  item.habits = [...where.habits];
+  item.scaffold = slot === 'trap' && SCAFFOLD_VIEWS.has(item.view) ? c.scaffold ?? 0 : scaffoldFor(ctx, state, c.gen);
+  item.slot = slot;
+  if (c.up) item.up = true;
+  item.pred = c.ps == null ? null : Math.round(c.ps * 1000) / 1000;
+  return item;
+}
+
+/** 다음 문항. 없으면 null(판이 끝남) */
+export function nextItem(ctx, state) {
+  if (state.n >= total(state)) return null;
   const rng = createRng(seedFrom(state.seed, state.n));
   const id = `${state.seed}-${state.n}`;
-  if (state.n === 0) return makeItem('pairsum', rng, id);
-  const list = candidates(state);
-  if (state.wrongStreak >= RULES.easyAfterWrong) {
-    const best = [...list].sort((a, b) => b.ps - a.ps)[0];
-    if (!best || best.ps < RULES.easyFloor) return makeItem('pairsum', rng, id);
-    return makeItem(best.gen, rng, id);
+  if (state.n === 0 && state.warm) {
+    const item = makeItem('pairsum', rng, id);
+    return Object.assign(item, { piece: null, face: null, habits: [], scaffold: 0, slot: 'warm', pred: null });
   }
-  // 빈 면은 판마다 한 번은 묻는다(17.6절: 빈 면 문항은 어느 꾸러미에나). 남은 자리가 빈 면 수만큼이 되면 그 면에서만 고른다.
-  const missing = missingFaces(state, list);
-  const remaining = RULES.maxItems + 1 - state.n;
-  const pool = missing.length && remaining <= missing.length + 1 ? list.filter((c) => missing.includes(UNITS[c.unit].face)) : list;
-  const best = [...pool].sort((a, b) => b.score - a.score)[0];
-  if (!best) return null;
-  return makeItem(best.gen, rng, id);
+  if (state.wrongStreak >= RULES.easyAfterWrong) {
+    const c = easyPick(ctx, state);
+    if (c) return build(ctx, state, c, 'easy', rng, id);
+  }
+  for (let i = state.stage; i < SLOTS.length; i++) {
+    const slot = SLOTS[i];
+    if (slot === 'explore') {
+      if (state.n >= total(state) - trapReserve(state)) continue;
+    } else if ((state.served[slot] ?? 0) >= RULES.quota[slot]) continue;
+    const c = pick(ctx, state, slot);
+    if (c) return build(ctx, state, c, slot, rng, id);
+  }
+  return null;
 }
 
-/** 아직 이 판에서 한 번도 내지 않은 얼굴(물을 수 있는 단위가 남은 것만) */
-export function missingFaces(state, list = candidates(state)) {
-  const done = new Set(state.log.filter((x) => x.unit).map((x) => UNITS[x.unit].face));
-  return [...new Set(list.map((c) => UNITS[c.unit].face))].filter((f) => !done.has(f));
+export function isDone(ctx, state) {
+  return nextItem(ctx, state) === null;
+}
+
+function after(state, item) {
+  state.n += 1;
+  if (!state.usedGens.includes(item.gen)) state.usedGens.push(item.gen);
+  state.genLast[item.gen] = state.today;
+  if (item.slot) state.served[item.slot] = (state.served[item.slot] ?? 0) + 1;
+  if (item.up) state.served.up = (state.served.up ?? 0) + 1;
+  const k = SLOTS.indexOf(item.slot);
+  if (k > state.stage) state.stage = k;
 }
 
 /** 답을 받는다. 새 상태를 돌려준다. meta: { ms, edits } */
-export function answer(state, item, response, meta = {}) {
+export function answer(ctx, state, item, response, meta = {}) {
   const { correct, tags, weak } = gradeItem(item, response);
   const s = structuredClone(state);
-  s.log.push({ kind: 'answer', i: state.n, id: item.id, unit: item.unit, gen: item.gen, params: item.params, response, correct, tags, ...(weak ? { weak } : {}), ...meta });
-  s.n += 1;
-  if (item.unit) {
-    s.probs = update(state.probs, item.unit, correct, item.eta, BETA, weak ? 0.5 : 1); // 답과 까닭이 엇갈리면 절반 세기
-    s.asked[item.unit] = (s.asked[item.unit] ?? 0) + 1;
-    s.counts = { ...(s.counts ?? {}), [item.unit]: (s.counts?.[item.unit] ?? 0) + 1 };
-    s.used[item.unit] = [...(s.used[item.unit] ?? []), item.gen];
-    s.deferred = s.deferred.filter((x) => x.unit !== item.unit);
+  s.log.push({
+    kind: 'answer', i: state.n, id: item.id, unit: item.unit ?? null, gen: item.gen, params: item.params, response, correct, tags,
+    ...(weak ? { weak } : {}),
+    piece: item.piece ?? null, face: item.face ?? null, habits: item.habits ?? [], scaffold: item.scaffold ?? 0, slot: item.slot ?? null,
+    ...(item.pred != null ? { pred: item.pred } : {}),
+    ...meta,
+  });
+  after(s, item);
+  if (item.piece) {
+    const key = cellKey(item.piece, item.face);
+    applyAnswer(ctx, s.cells, { gen: item.gen, correct, weak, day: s.today, key: JSON.stringify([item.gen, item.params ?? null]) });
+    s.askedPiece[item.piece] = (s.askedPiece[item.piece] ?? 0) + 1;
+    s.deferred = s.deferred.filter((x) => x.key !== key);
+    s.pending = s.pending.filter((x) => x.key !== key);
   }
-  s.wrongStreak = correct ? 0 : s.wrongStreak + 1;
-  if (!item.unit) s.wrongStreak = 0; // 쉬어 가기 뒤에는 새로 센다
+  s.wrongStreak = item.slot === 'warm' ? 0 : correct ? 0 : s.wrongStreak + 1;
   return s;
 }
 
 /** "나중에". 틀린 증거로 치지 않는다(17.6절 적용 표). reason: meaning | start | effort | later | null */
-export function defer(state, item, reason = null, meta = {}) {
+export function defer(ctx, state, item, reason = null, meta = {}) {
   const s = structuredClone(state);
-  s.log.push({ kind: 'defer', i: state.n, id: item.id, unit: item.unit, gen: item.gen, params: item.params, reason, ...meta });
-  s.n += 1;
-  if (item.unit) {
-    s.used[item.unit] = [...(s.used[item.unit] ?? []), item.gen];
-    s.deferred = [...s.deferred.filter((x) => x.unit !== item.unit), { unit: item.unit, at: state.n, reason }];
+  s.log.push({
+    kind: 'defer', i: state.n, id: item.id, unit: item.unit ?? null, gen: item.gen, params: item.params, reason,
+    piece: item.piece ?? null, face: item.face ?? null, habits: item.habits ?? [], scaffold: item.scaffold ?? 0, slot: item.slot ?? null,
+    ...meta,
+  });
+  after(s, item);
+  if (item.piece) {
+    const key = cellKey(item.piece, item.face);
+    s.deferred = [...s.deferred.filter((x) => x.key !== key), { key, at: state.n, gen: item.gen, reason }];
   }
   return s;
 }
 
 /**
- * 판이 끝난 뒤 아이에게 보일 것. 맞음·틀림은 넣지 않는다.
- * seen: 오늘 근거가 생긴 조각과 얼굴, next: 다음에 갈 곳 하나, whys: "왜 그런지 볼래요?" 문항(많아야 둘)
+ * 다음에 갈 곳(Q2) 하나: 엄격한 선수 조각이 모두 어느 면이든 0.6을 넘는 조각 가운데, 아직 튼튼이 아닌 것.
+ * 교과 진도선 학기에 가까운 것부터, 같으면 확률이 낮은(갈 곳이 많은) 것부터.
  */
-export function summary(state) {
-  const answers = state.log.filter((x) => x.kind === 'answer' && x.unit);
+export function nextPlace(ctx, cells) {
+  const ci = ctx.progress.courseIdx ?? 0;
+  let best = null;
+  for (const id of ctx.pieceList) {
+    const faces = askableFaces(ctx, id);
+    if (!faces.length) continue;
+    if (pieceStatus(ctx, cells, id, true).status === 'strong') continue;
+    const ready = (ctx.strictPre[id] ?? []).every((pre) => FACES.some((f) => cells[cellKey(pre, f)].p > 0.6));
+    if (!ready) continue;
+    const sem = ctx.pieces[id].sem ?? 99;
+    const dist = sem >= ci ? sem - ci : ci - sem + 0.5;
+    const mean = faces.reduce((a, f) => a + cells[cellKey(id, f)].p, 0) / faces.length;
+    const rank = [dist, mean, id];
+    if (!best || rank[0] < best[0] || (rank[0] === best[0] && (rank[1] < best[1] || (rank[1] === best[1] && rank[2] < best[2])))) best = rank;
+  }
+  return best ? best[2] : null;
+}
+
+/**
+ * 판이 끝난 뒤 아이에게 보일 것. 맞음·틀림·개수는 넣지 않는다.
+ * seen: 오늘 근거가 생긴 조각 → 오늘 본 얼굴들, pieces: 그 조각들의 네 면 상태(아이 화면용, 잃는 표시 없음),
+ * next: 다음에 갈 조각 하나, whys: "왜 그런지 볼래요?" 문항(많아야 둘)
+ */
+export function summary(ctx, state) {
+  const answers = state.log.filter((x) => x.kind === 'answer' && x.piece);
   const seen = {};
-  for (const a of answers) {
-    const u = UNITS[a.unit];
-    (seen[u.piece] ??= new Set()).add(u.face);
-  }
-  // 다음에 갈 곳: 엄격한 선의 선수 단위가 모두 0.6 넘는 단위 가운데 가장 낮은 것
-  let next = null;
-  for (const [k, u] of Object.entries(UNITS)) {
-    const ready = u.pre.filter((x) => x.kind === 'strict').every((x) => state.probs[x.u] > 0.6);
-    if (!ready || state.probs[k] > 0.85) continue;
-    if (!next || state.probs[k] < state.probs[next] || (state.probs[k] === state.probs[next] && u.level < UNITS[next].level)) next = k;
-  }
+  for (const a of answers) (seen[a.piece] ??= new Set()).add(a.face);
+  const pieces = Object.keys(seen).map((id) => {
+    const faces = Object.fromEntries(FACES.map((f) => [f, kidFaceStatus(state.cells[cellKey(id, f)])]));
+    return { piece: id, faces };
+  });
   // 왜 그런지: 틀린 것 하나와 맞은 것 하나를 섞어 고른다(고른 것만 보고 틀렸다고 느끼지 않게)
-  const withPic = answers.filter((a) => GENS[a.gen].why);
+  const withPic = answers.filter((a) => GENS[a.gen]?.why);
   const wrong = withPic.find((a) => !a.correct);
   const right = withPic.find((a) => a.correct && a !== wrong);
   const whys = [wrong, right].filter(Boolean).slice(0, 2);
   return {
     seen: Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, [...v]])),
-    next: next ? UNITS[next].piece : null,
-    nextUnit: next,
+    pieces,
+    next: nextPlace(ctx, state.cells),
     whys,
   };
-}
-
-/**
- * 지난 판들에서 시작 확률을 만든다(여러 판에 걸친 지도). 이미 확인한 칸은 다시 묻지 않고 위 칸으로 간다.
- * 화면 결함으로 생긴 답은 근거로 치지 않는다: 카드 칸이 가로로 늘어서 있던 판(2026-12-01 09:30 UTC 전)의 카드 문항.
- */
-export function startProbs(sessions) {
-  const etaOf = (gen) => GENS[gen]?.eta ?? null;
-  const skip = (e, s) => e.gen.startsWith('cards-') && String(s.startedAt) < '2026-12-01T09:30';
-  // 지금의 채점 규칙으로 다시 채점한다(예: 두 단 문항의 "답과 까닭이 엇갈림"은 나중에 생긴 규칙이다)
-  const regrade = (e) => (GENS[e.gen] && e.params && 'response' in e ? GENS[e.gen].grade(e.params, e.response) : null);
-  return history(sessions, etaOf, skip, regrade);
 }

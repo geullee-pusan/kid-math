@@ -15,7 +15,7 @@ export const same = (v, w) => !!(v && w && eq(v, w));
 
 /**
  * 두 단 문항에서 답은 틀리고 까닭은 맞으면(잘못 누름이나 보기를 잘못 읽었을 수 있다) 약한 증거로 표시한다.
- * 2026-12-01 첫 기록에서 받아내림의 까닭은 맞게 고르고 답은 엉뚱한 보기를 고른 일이 있었다.
+ * 까닭은 맞게 고르고 답만 엉뚱한 보기를 고르는 일은 잘못 누름이나 보기를 잘못 읽은 것일 수 있다.
  */
 export function conflict(result, answerWrong, reasonRight) {
   if (answerWrong && reasonRight) return { ...result, tags: [...result.tags, 'answer-reason-conflict'], weak: true };
