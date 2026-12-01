@@ -122,7 +122,9 @@ function makeBoard(it) {
     case 'pairsum':
       return B.pairsum(T.boards.bars, changed);
     case 'numberline':
-      return B.numberline(p, changed);
+      // 분모가 다른 덧셈(nl-add-unlike)은 공통분모 L의 눈금으로 그려야 답을 세는 눈금과 같다(2026-12-02 고침:
+      // 둘째 분모 d로 그려서 시드 300개 가운데 130개에서 눈금과 답이 어긋났다)
+      return B.numberline(p.L ? { ...p, d: p.L } : p, changed);
     case 'bars':
       return B.bars(p, changed);
     case 'choice': {
@@ -172,6 +174,54 @@ function makeBoard(it) {
       return B.cards(p, L, changed);
     case 'chips':
       return B.chips(p, changed);
+    // ---- 2026-12-02 더한 꼴 ----
+    case 'decin':
+      return B.decin({ unit: G.unit }, T.boards.decSlot, changed);
+    case 'numberin':
+      return B.numberin({ unit: G.unit }, T.boards.numSlot, changed);
+    case 'grid100':
+      return B.grid100(changed);
+    case 'dots':
+      return B.dots(p, changed);
+    case 'order':
+      return B.order(
+        p.items.map((x) => (x.text != null ? document.createTextNode(x.text) : mixedEl(x.w, x.n, x.d))),
+        G.order ?? T.boards.order,
+        changed,
+      );
+    case 'pickmany':
+      return B.pickMany(p.items.map((x) => mixedEl(x.w, x.n, x.d)), changed, 'choices four');
+    case 'figpick':
+      return B.figChoice(p.options.map((o) => o.fig), { multi: p.multi }, changed);
+    case 'barpick': {
+      // 색칠한 막대(전체의 a/b)를 보고 전체 막대 고르기
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const part = B.figure(p.part);
+      part.classList.add('fig-given');
+      const c = B.figChoice(p.options.map((o) => o.fig), {}, changed);
+      c.el.classList.add('bar-options');
+      wrap.append(part, c.el);
+      return { el: wrap, response: c.response, ready: c.ready, get edits() { return c.edits; } };
+    }
+    case 'picfrac': {
+      // 그림을 보고 분수 칸에 적기
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const f = B.fracin(p, L, changed);
+      wrap.append(B.figure(p.fig), f.el);
+      return { el: wrap, response: f.response, ready: f.ready, focus: f.focus, get edits() { return f.edits; } };
+    }
+    case 'fracpair':
+      return B.fracPair(p, L, changed);
+    case 'cond':
+      return B.conditions({ lines: p.conds.map((c) => render(G.conds[c.key], c)), scaffold: it.scaffold ?? 0 }, { ...L, ...T.boards.cond }, changed);
+    case 'densteps':
+      return B.denSteps(
+        { rows: [mixedEl(0, p.a, p.b), mixedEl(0, p.c, p.d)], scaffold: it.scaffold ?? 0 },
+        { ...L, ...T.boards.steps },
+        changed,
+      );
     default:
       throw new Error(`화면 꼴 없음: ${it.view}`);
   }
@@ -309,10 +359,12 @@ $('quit').addEventListener('click', finish);
 $('again').addEventListener('click', home);
 
 // 개발 서버에서만: ?gen=틀이름 으로 그 틀의 문항 하나를 바로 띄운다(화면 점검용, 빌드에는 들어가지 않는다)
+// 버릇 문항의 비계 단계는 ?scaffold=0|1|2 (문항의 scaffold. 나중에 판 짜기가 버릇 상태에 맞춰 붙인다)
 const devGen = import.meta.env?.DEV && new URLSearchParams(location.search).get('gen');
 if (devGen) {
   start();
   item = makeItem(devGen, createRng(Number(new URLSearchParams(location.search).get('seed') ?? 1)), 'dev');
+  item.scaffold = Number(new URLSearchParams(location.search).get('scaffold') ?? 0);
   $('prompt').replaceChildren(render(T.gens[item.gen].prompt, item.params));
   board = makeBoard(item);
   $('board').replaceChildren(board.el);

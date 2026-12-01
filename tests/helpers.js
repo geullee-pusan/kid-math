@@ -1,5 +1,6 @@
 // 시험용: 틀마다 맞는 답과 틀린 답을 만든다(가상 학생이 쓴다).
 import { add, frac, mixed, sub } from '../src/core/frac.js';
+import { decText } from '../src/core/gens-decimal.js';
 
 const asMixed = (v) => ({ w: Math.floor(v.n / v.d), n: v.n % v.d, d: v.d });
 const asImproper = (v) => ({ n: v.n, d: v.d });
@@ -78,6 +79,62 @@ export function rightAnswer(item) {
       return { answer: p.answers.indexOf('eul'), reason: p.reasons.findIndex((k) => k === 'ok' || k === 'estimate') };
     case 'msub-unlike-in':
       return asMixed(sub(mixed(p.w1, p.a, p.b), mixed(p.w2, p.c, p.d)));
+    // ---- 2026-12-02 더한 틀 ----
+    case 'dec-nl-tenths':
+      return { tick: p.k };
+    case 'dec-tenths-frac':
+      return { w: 0, n: p.k, d: 10 };
+    case 'dec-frac-tenths':
+      return { text: decText(p.k * 100) };
+    case 'dec-place-in':
+    case 'dec-digit-value':
+    case 'dec-times-in':
+    case 'dec-part-in':
+    case 'dec-addsub-in':
+      return { text: decText(p.m) };
+    case 'dec-grid-shade':
+    case 'dec-grid-add':
+    case 'set-frac-dots':
+      return { count: p.c };
+    case 'dec-nl-hundredths':
+      return { tick: 10 * p.a + p.b };
+    case 'why-tenths':
+    case 'why-tenfold':
+    case 'why-dec-compare':
+    case 'why-unitfrac':
+      return { answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') };
+    case 'why-cmp-one':
+    case 'why-cmp-half':
+      return { answer: p.answers.indexOf('eul'), reason: p.reasons.indexOf('ok') };
+    case 'dec-order':
+      return { order: p.items.map((_, i) => i).sort((i, j) => p.items[i].m - p.items[j].m) };
+    case 'unitfrac-order':
+      return { order: p.items.map((_, i) => i).sort((i, j) => p.items[j].d - p.items[i].d) };
+    case 'equal-parts-pick':
+      return { picked: p.options.map((o, i) => (o.key === 'unequal' ? -1 : i)).filter((i) => i >= 0) };
+    case 'whole-pick':
+    case 'unitfrac-pick':
+      return { choice: p.options.findIndex((o) => o.key === 'ok') };
+    case 'unitfrac-name':
+    case 'unitfrac-partial':
+      return { w: 0, n: 1, d: p.n };
+    case 'set-frac-of':
+    case 'part-whole-blocks':
+    case 'iv-both':
+    case 'iv-none':
+    case 'iv-loop':
+    case 'iv-length':
+      return { x: p.x };
+    case 'set-frac-name':
+      return { w: 0, n: p.a, d: p.b };
+    case 'half-sort':
+      return { picked: [...p.answer] };
+    case 'common-den-in':
+      return { n1: (p.a * p.L) / p.b, d1: p.L, n2: (p.c * p.L) / p.d, d2: p.L };
+    case 'cond-frac':
+      return { n: p.n, d: p.d, scaffold: 0 };
+    case 'msub-den-steps':
+      return asMixed(sub(mixed(p.w1, p.a, p.b), mixed(p.w2, p.c, p.d)));
     default:
       throw new Error(`답을 모르는 틀: ${item.gen}`);
   }
@@ -131,6 +188,77 @@ export function wrongAnswer(item) {
       return { answer: p.answers.indexOf('gap'), reason: p.reasons.indexOf('add-denoms') };
     case 'reduce':
       return { n: p.n, d: p.d };
+    // ---- 2026-12-02 더한 틀: 대표 덫으로 만든 답 ----
+    case 'dec-nl-tenths':
+    case 'dec-nl-hundredths':
+      return { tick: r.tick + 1 };
+    case 'dec-tenths-frac':
+      return p.k < 10 ? { w: 0, n: 1, d: p.k } : { w: 0, n: Math.floor(p.k / 10), d: p.k % 10 };
+    case 'dec-frac-tenths':
+      return { text: decText(p.k * 10) };
+    case 'dec-place-in':
+      return { text: decText(p.m * 10) };
+    case 'dec-digit-value':
+      return { text: String(p.g) };
+    case 'dec-times-in':
+      return { text: `${p.x}0` };
+    case 'dec-part-in':
+      return { text: p.x };
+    case 'dec-addsub-in':
+      return { text: decText(p.trap) };
+    case 'dec-grid-shade':
+      return { count: p.kind === 'inner' ? p.c * 10 : p.kind === 'tenths' ? p.c / 10 : p.c + 1 };
+    case 'dec-grid-add':
+      return { count: p.trap };
+    case 'why-tenths':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('reciprocal-decimal') };
+    case 'why-tenfold':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('times-ten-append-zero') };
+    case 'why-dec-compare':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf(p.trap) };
+    case 'why-unitfrac':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('larger-denominator-larger') };
+    case 'why-cmp-one':
+      return { answer: p.answers.indexOf('gap'), reason: p.reasons.indexOf('residual-pieces-count') };
+    case 'why-cmp-half':
+      return { answer: p.answers.indexOf('gap'), reason: p.reasons.indexOf('compare-numerators') };
+    case 'dec-order':
+      return { order: p.items.map((_, i) => i).sort((i, j) => p.items[i].key - p.items[j].key) };
+    case 'unitfrac-order':
+      return { order: p.items.map((_, i) => i).sort((i, j) => p.items[i].d - p.items[j].d) };
+    case 'equal-parts-pick':
+      return { picked: p.options.map((_, i) => i) };
+    case 'whole-pick':
+      return { choice: p.options.findIndex((o) => o.key === 'find-whole-from-part') };
+    case 'unitfrac-pick':
+      return { choice: p.options.findIndex((o) => o.key === 'unit-fraction-one-piece') };
+    case 'unitfrac-name':
+      return { w: 0, n: p.n, d: 1 };
+    case 'unitfrac-partial':
+      return { w: 0, n: 1, d: p.k + 1 };
+    case 'set-frac-of':
+      return { x: p.k };
+    case 'set-frac-name':
+      return { w: 0, n: p.P, d: p.N - p.P };
+    case 'set-frac-dots':
+      return { count: p.a };
+    case 'part-whole-blocks':
+      return { x: p.W };
+    case 'half-sort':
+      return { picked: [...p.answer, p.items.findIndex((x) => 2 * x.n === x.d)] };
+    case 'common-den-in':
+      return { n1: p.a, d1: p.L, n2: p.c, d2: p.L };
+    case 'cond-frac':
+      return { n: p.d, d: p.n, scaffold: 0 };
+    case 'iv-both':
+      return { x: p.k };
+    case 'iv-none':
+    case 'iv-loop':
+      return { x: p.k + 1 };
+    case 'iv-length':
+      return { x: p.g * p.N };
+    case 'msub-den-steps':
+      return asMixed(sub(mixed(p.w1, p.a, p.D), mixed(p.w2, p.c, p.D)));
     default:
       // 분수 칸: 분자를 하나 늘린다
       return { ...r, n: r.n + 1 };

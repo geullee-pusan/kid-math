@@ -3341,6 +3341,171 @@
   "msub-unlike-in": {
    "piece": "fa-unlike-mixed",
    "face": "절차"
+  },
+  "dec-nl-tenths": {
+   "piece": "dm-tenths",
+   "face": "그림"
+  },
+  "dec-tenths-frac": {
+   "piece": "dm-tenths",
+   "face": "절차"
+  },
+  "dec-frac-tenths": {
+   "piece": "dm-tenths",
+   "face": "절차"
+  },
+  "why-tenths": {
+   "piece": "dm-tenths",
+   "face": "까닭"
+  },
+  "dec-place-in": {
+   "piece": "dm-place",
+   "face": "절차"
+  },
+  "dec-digit-value": {
+   "piece": "dm-place",
+   "face": "절차"
+  },
+  "dec-grid-shade": {
+   "piece": "dm-place",
+   "face": "그림"
+  },
+  "dec-nl-hundredths": {
+   "piece": "dm-place",
+   "face": "그림"
+  },
+  "dec-times-in": {
+   "piece": "dm-tenfold",
+   "face": "절차"
+  },
+  "dec-part-in": {
+   "piece": "dm-tenfold",
+   "face": "절차"
+  },
+  "why-tenfold": {
+   "piece": "dm-tenfold",
+   "face": "까닭"
+  },
+  "dec-order": {
+   "piece": "dm-compare",
+   "face": "절차"
+  },
+  "why-dec-compare": {
+   "piece": "dm-compare",
+   "face": "까닭"
+  },
+  "dec-addsub-in": {
+   "piece": "da-addsub",
+   "face": "절차"
+  },
+  "dec-grid-add": {
+   "piece": "da-addsub",
+   "face": "그림"
+  },
+  "equal-parts-pick": {
+   "piece": "fm-equal-parts",
+   "face": "그림"
+  },
+  "whole-pick": {
+   "piece": "fm-unit-whole",
+   "face": "그림"
+  },
+  "unitfrac-pick": {
+   "piece": "fm-unit-frac",
+   "face": "그림"
+  },
+  "unitfrac-name": {
+   "piece": "fm-unit-frac",
+   "face": "절차"
+  },
+  "unitfrac-partial": {
+   "piece": "fm-unit-frac",
+   "face": "그림"
+  },
+  "unitfrac-order": {
+   "piece": "fc-unit-frac",
+   "face": "절차"
+  },
+  "why-unitfrac": {
+   "piece": "fc-unit-frac",
+   "face": "까닭"
+  },
+  "set-frac-of": {
+   "piece": "fm-set-fraction",
+   "face": "절차"
+  },
+  "set-frac-name": {
+   "piece": "fm-set-fraction",
+   "face": "절차"
+  },
+  "set-frac-dots": {
+   "piece": "fm-set-fraction",
+   "face": "그림"
+  },
+  "part-whole-blocks": {
+   "piece": "fm-part-to-whole",
+   "face": "낯선 꼴"
+  },
+  "why-cmp-one": {
+   "piece": "fc-cmp-sense",
+   "face": "까닭"
+  },
+  "why-cmp-half": {
+   "piece": "fc-cmp-sense",
+   "face": "까닭"
+  },
+  "half-sort": {
+   "piece": "fc-cmp-sense",
+   "face": "낯선 꼴"
+  },
+  "common-den-in": {
+   "piece": "fc-common-den",
+   "face": "절차",
+   "habits": [
+    "den-only"
+   ]
+  },
+  "cond-frac": {
+   "piece": "fm-proper-improper",
+   "face": "낯선 꼴",
+   "habits": [
+    "condition"
+   ]
+  },
+  "iv-both": {
+   "piece": null,
+   "face": null,
+   "habits": [
+    "interval"
+   ]
+  },
+  "iv-none": {
+   "piece": null,
+   "face": null,
+   "habits": [
+    "interval"
+   ]
+  },
+  "iv-loop": {
+   "piece": null,
+   "face": null,
+   "habits": [
+    "interval"
+   ]
+  },
+  "iv-length": {
+   "piece": null,
+   "face": null,
+   "habits": [
+    "interval"
+   ]
+  },
+  "msub-den-steps": {
+   "piece": "fa-unlike-mixed",
+   "face": "절차",
+   "habits": [
+    "den-only"
+   ]
   }
  }
 }

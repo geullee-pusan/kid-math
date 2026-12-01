@@ -2,47 +2,12 @@
 // 근거: 4학년 2학기 분수 단원의 목표 카드(사다리 계단과 도달 확인, 카드 번호 T42-1-…), 설계 문서 17.2·17.3절.
 // 화면 글은 src/content/explore.json에 있다. 여기에는 수와 정답, 채점, 틀린 생각 표시만 둔다.
 // 채점 결과(correct, tags)는 기록에만 쓰고 아이에게 보이지 않는다(17.2절: 탐색 판은 채점하지 않는다).
-import { add, cmp, eq, frac, gcd, mixed, sub, valueOf } from './frac.js';
+import { add, cmp, frac, gcd, mixed, sub } from './frac.js';
 import { randInt } from './rng.js';
-
-const pickOne = (rng, list) => list[Math.floor(rng() * list.length)];
-function shuffle(rng, list) {
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-const same = (v, w) => !!(v && w && eq(v, w));
-
-/**
- * 두 단 문항에서 답은 틀리고 까닭은 맞으면(잘못 누름이나 보기를 잘못 읽었을 수 있다) 약한 증거로 표시한다.
- * 2026-12-01 첫 기록에서 받아내림의 까닭은 맞게 고르고 답은 엉뚱한 보기를 고른 일이 있었다.
- */
-function conflict(result, answerWrong, reasonRight) {
-  if (answerWrong && reasonRight) return { ...result, tags: [...result.tags, 'answer-reason-conflict'], weak: true };
-  return result;
-}
-const lcm = (a, b) => (a * b) / gcd(a, b);
-/** 기약분수인가(분모가 다른 분수 문항에는 2/4 같은 분수를 내지 않는다) */
-const lowest = (a, b) => gcd(a, b) === 1;
-/** 분모 b와 서로소인 분자 하나 */
-function coprime(rng, b) {
-  let a;
-  do a = randInt(rng, 1, b - 1);
-  while (!lowest(a, b));
-  return a;
-}
-
-/** 아이가 적은 분수 칸들. 한 칸이라도 비면 null */
-function readFrac(r) {
-  if (!r) return null;
-  return valueOf({ w: r.w ?? 0, n: r.n, d: r.d });
-}
-
-/** 대분수 꼴인가(자연수 부분 1 이상, 분자가 분모보다 작음) */
-const isMixedForm = (r) => r && r.w >= 1 && r.n >= 1 && r.n < r.d;
+import { coprime, conflict, isMixedForm, lcm, lowest, pickOne, readFrac, same, shuffle } from './gen-util.js';
+import { DECIMAL_GENS } from './gens-decimal.js';
+import { MEANING_GENS } from './gens-meaning.js';
+import { HABIT_GENS } from './gens-habit.js';
 
 /**
  * 틀마다:
@@ -894,6 +859,10 @@ Object.assign(GENS, {
     },
   },
 });
+
+// ---- 지도의 빈 조각(2026-12-02 더함, 설계 2.3절 우선순위): 소수, 분수의 뜻 아래 칸, 5-1 통분·어림, 버릇의 덫 ----
+// 이 틀들은 unit이 없다(옛 단위 표 model.js에 없다). 조각·얼굴·버릇은 data/map/gen_mapping.json이 붙인다.
+Object.assign(GENS, DECIMAL_GENS, MEANING_GENS, HABIT_GENS);
 
 /** 세 장을 한 번씩 모두 써서 만들 수 있는 대분수 [자연수, 분자, 분모] */
 export function allMixed(digits) {

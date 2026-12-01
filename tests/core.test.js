@@ -318,7 +318,9 @@ test('지도 데이터: 문항 틀마다 붙은 조각이 지도에 있고, 엄�
   const ids = new Set(map.pieces.map((p) => p.id));
   for (const [gen, g] of Object.entries(map.gens)) {
     assert.ok(GENS[gen], `없는 틀 ${gen}`);
-    assert.ok(ids.has(g.piece), `${gen} → ${g.piece}`);
+    // 버릇만 재는 덫 문항(자연수 간격 문항)은 붙일 조각이 없을 수 있다. 그때는 버릇이 꼭 있다.
+    if (g.piece === null) assert.ok(g.habits?.length, `${gen}: 조각도 버릇도 없음`);
+    else assert.ok(ids.has(g.piece), `${gen} → ${g.piece}`);
   }
   const strict = {};
   for (const l of map.links) if (l.kind === 'strict') (strict[l.from] ??= []).push(l.to);
@@ -332,4 +334,12 @@ test('지도 데이터: 문항 틀마다 붙은 조각이 지도에 있고, 엄�
     seen[u] = true;
   };
   for (const id of ids) visit(id, new Set());
+});
+
+test('분모가 다른 덧셈의 수직선: 답이 늘 공통분모 눈금 안에 있다', () => {
+  for (let k = 0; k < SEEDS; k++) {
+    const p = makeItem('nl-add-unlike', createRng(k), 'n').params;
+    const t = (p.a * p.L) / p.b + (p.c * p.L) / p.d;
+    assert.ok(Number.isInteger(t) && t > 0 && t <= p.max * p.L, JSON.stringify(p));
+  }
 });

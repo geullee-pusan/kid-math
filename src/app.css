@@ -284,3 +284,54 @@ a.btn {
 .btn.slot.empty { font-size: 15px; font-weight: 400; color: var(--muted); }
 .frac-fixed { width: 90px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 700; }
 .eq-sign { font-size: 36px; font-weight: 700; padding: 0 6px; }
+
+/* ---- 2026-12-02 더한 꼴 ---- */
+/* 소수 칸·수 칸 */
+.decin { display: flex; justify-content: center; }
+.num-in.dec-in { width: 170px; }
+.unit { font-size: 28px; font-weight: 700; }
+/* 100칸 격자와 구슬: 누르거나 손가락으로 쓸어 칠한다 */
+.grid100 { display: grid; grid-template-columns: repeat(10, 1fr); width: min(100%, 420px); aspect-ratio: 1; margin: 0 auto; border: 3px solid var(--ink); touch-action: none; user-select: none; }
+.g-cell { padding: 0; border: 0; border-right: 1px solid #adb5bd; border-bottom: 1px solid #adb5bd; background: #fff; cursor: pointer; }
+.grid100 .g-cell:nth-child(10n) { border-right: 0; }
+.grid100 .g-cell:nth-child(n + 91) { border-bottom: 0; }
+.g-cell.on, .dot.on { background: var(--piece); }
+.dots { display: grid; gap: 10px; width: fit-content; margin: 0 auto; touch-action: none; user-select: none; }
+.dot { width: 48px; height: 48px; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: #fff; cursor: pointer; }
+/* 늘어놓기 */
+.order { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.order-pool { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.btn.order-item { font-size: 30px; min-width: 110px; min-height: 72px; }
+.order-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; min-height: 72px; }
+.order-end { font-size: 16px; color: var(--muted); }
+.order-lt { font-size: 26px; font-weight: 700; color: var(--muted); }
+.order-slot { width: 80px; height: 60px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--line); border-radius: 10px; color: var(--muted); }
+.btn.order-chip { font-size: 26px; min-height: 60px; }
+/* 도형 그림 */
+.choices.figs { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.choices.figs .btn.choice { display: flex; align-items: center; justify-content: center; padding: 12px; min-height: 150px; }
+.choices.figs.bar-options { grid-template-columns: 1fr; }
+.fig { display: block; width: 100%; max-width: 220px; height: auto; margin: 0 auto; }
+.fig-circle { max-width: 150px; }
+.fig-bar, .fig-given, .bar-options .fig { max-width: 640px; }
+.fig-on { fill: var(--piece); }
+.fig-off { fill: #fff; }
+.fig-cut { stroke: var(--ink); stroke-width: 3; }
+.fig-faint { stroke: #adb5bd; stroke-width: 1; stroke-dasharray: 3 3; }
+.fig-edge { fill: none; stroke: var(--ink); stroke-width: 4; }
+.fig-sector { stroke: var(--ink); stroke-width: 3; }
+/* 통분 칸 */
+.fracpair .pair-row { display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; }
+.fracpair .mixed { font-size: 34px; }
+/* 조건 칸(버릇 condition의 비계) */
+.cond { display: flex; flex-direction: column; gap: 14px; }
+.cond-para { margin: 0; font-size: 22px; line-height: 1.7; word-break: keep-all; }
+.cond-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 22px; }
+.cond-item { display: flex; align-items: center; gap: 12px; }
+.cond-count { display: flex; align-items: center; gap: 10px; font-size: 20px; }
+/* 통분 단계 칸(버릇 den-only의 비계) */
+.densteps { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.densteps .steps { display: flex; flex-direction: column; gap: 10px; }
+.step-row { display: flex; align-items: center; gap: 10px; font-size: 22px; }
+.step-row .mixed { font-size: 30px; min-width: 50px; }
+.step-row .num-in { width: 70px; height: 56px; }
