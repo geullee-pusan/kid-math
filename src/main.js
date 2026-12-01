@@ -317,6 +317,7 @@ if (devGen) {
   board = makeBoard(item);
   $('board').replaceChildren(board.el);
   $('later').hidden = false;
+  talk.play.say(spoken(T.gens[item.gen].title ?? T.gens[item.gen].prompt, item.params)); // 몸풀기 말 대신 이 문제를 읽는다
 } else home();
 // 오프라인에서도 열리게(https 주소에서만 켜진다. 집 와이파이 주소(http)에서는 조용히 넘어간다)
 setupOffline({ canReload: () => !$('home').hidden });

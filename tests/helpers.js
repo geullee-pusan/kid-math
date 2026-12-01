@@ -75,7 +75,7 @@ export function rightAnswer(item) {
     case 'nl-add-unlike':
       return { tick: (p.a * p.L) / p.b + (p.c * p.L) / p.d };
     case 'why-unlike':
-      return { answer: p.answers.indexOf('eul'), reason: p.reasons.indexOf('estimate') };
+      return { answer: p.answers.indexOf('eul'), reason: p.reasons.findIndex((k) => k === 'ok' || k === 'estimate') };
     case 'msub-unlike-in':
       return asMixed(sub(mixed(p.w1, p.a, p.b), mixed(p.w2, p.c, p.d)));
     default:

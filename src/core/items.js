@@ -848,7 +848,8 @@ Object.assign(GENS, {
         s1: a + c,
         d1: b + d,
         answers: shuffle(rng, ['gap', 'eul', 'both', 'unknown']),
-        reasons: shuffle(rng, ['ok', 'estimate', 'add-denoms', 'pseudo']),
+        // 맞는 까닭은 하나만 보인다(조각으로 세기 또는 어림). 둘 다 보이면 아이가 "둘 다 맞는데 뭘 고르지?"가 된다(2026-12-01).
+        reasons: shuffle(rng, [rng() < 0.5 ? 'ok' : 'estimate', 'add-denoms', 'pseudo', 'bigger-den']),
       };
     },
     grade(p, r) {

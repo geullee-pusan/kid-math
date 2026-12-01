@@ -303,3 +303,11 @@ test('지난 기록을 지금 규칙으로 다시 채점하고, 두 번 눌러 �
   assert.equal(two.counts.U10, 1, '겹친 답');
   assert.ok(one.probs.U10 > update(priors(), 'U10', false, it.eta).U10, '약한 증거로 다시 채점');
 });
+
+test('까닭 고르기에는 맞는 까닭이 하나만 있다', () => {
+  for (let k = 0; k < SEEDS; k++) {
+    const p = makeItem('why-unlike', createRng(k), 'u').params;
+    assert.equal(p.reasons.filter((x) => x === 'ok' || x === 'estimate').length, 1);
+    assert.equal(new Set(p.reasons).size, 4);
+  }
+});
