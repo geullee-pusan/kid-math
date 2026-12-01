@@ -311,3 +311,25 @@ test('까닭 고르기에는 맞는 까닭이 하나만 있다', () => {
     assert.equal(new Set(p.reasons).size, 4);
   }
 });
+
+test('지도 데이터: 문항 틀마다 붙은 조각이 지도에 있고, 엄격한 선에 고리가 없다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const map = JSON.parse(readFileSync(new URL('../src/content/map.json', import.meta.url), 'utf8'));
+  const ids = new Set(map.pieces.map((p) => p.id));
+  for (const [gen, g] of Object.entries(map.gens)) {
+    assert.ok(GENS[gen], `없는 틀 ${gen}`);
+    assert.ok(ids.has(g.piece), `${gen} → ${g.piece}`);
+  }
+  const strict = {};
+  for (const l of map.links) if (l.kind === 'strict') (strict[l.from] ??= []).push(l.to);
+  const seen = {};
+  const visit = (u, stack) => {
+    if (stack.has(u)) throw new Error(`고리 ${u}`);
+    if (seen[u]) return;
+    stack.add(u);
+    for (const v of strict[u] ?? []) visit(v, stack);
+    stack.delete(u);
+    seen[u] = true;
+  };
+  for (const id of ids) visit(id, new Set());
+});
