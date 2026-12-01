@@ -1,0 +1,86 @@
+// 지도의 작은 구역(4-2 1단원 분수의 덧셈과 뺄셈 언저리)과 "안다" 확률 계산. 순수 함수만 둔다.
+// 근거: docs/전략.md 16.4절(곱셈형 갱신, 반반 나누기), 17.2절(탐색 판).
+// 숫자는 모두 임시다. 기록이 쌓이면 고친다.
+
+/**
+ * 진단 단위 하나 = 앎 조각 하나의 얼굴 하나.
+ * piece: 아이 지도에서 묶어 보이는 조각, face: 절차·그림·까닭·낯선 꼴
+ * prior: 첫 짐작. 앞 학년에서 배우는 분수의 뜻은 0.6, 4학년 2학기 분수 덧셈·뺄셈은 0.35~0.5, 까닭은 0.25~0.3(임시)
+ * level: 높을수록 목표(4-2 1단원)에 가깝다. 같은 값이면 높은 쪽부터 묻는다(위에서 아래로).
+ * pre: 선수 단위. strict는 엄격한 선, support는 받침 선(16.3절)
+ */
+export const UNITS = {
+  U1: { piece: 'meaning', face: '그림', std: '4수01-09', prior: 0.6, level: 1, pre: [] },
+  U2: { piece: 'improper', face: '그림', std: '4수01-10', prior: 0.6, level: 2, pre: [{ u: 'U1', kind: 'strict' }] },
+  U3: { piece: 'improper', face: '절차', std: '4수01-10', prior: 0.6, level: 2, pre: [{ u: 'U2', kind: 'support' }] },
+  U4: { piece: 'compare', face: '절차', std: '4수01-11', prior: 0.55, level: 2, pre: [{ u: 'U3', kind: 'support' }] },
+  U5: { piece: 'addsame', face: '그림', std: '4수01-15', prior: 0.45, level: 3, pre: [{ u: 'U1', kind: 'strict' }] },
+  U6: { piece: 'addsame', face: '까닭', std: '4수01-15', prior: 0.3, level: 3, pre: [{ u: 'U5', kind: 'support' }] },
+  U7: { piece: 'addsame', face: '절차', std: '4수01-15', prior: 0.5, level: 3, pre: [{ u: 'U1', kind: 'support' }] },
+  U8: { piece: 'mixedadd', face: '절차', std: '4수01-15', prior: 0.35, level: 4, pre: [{ u: 'U7', kind: 'strict' }, { u: 'U3', kind: 'strict' }] },
+  U9: { piece: 'mixedsub', face: '절차', std: '4수01-15', prior: 0.35, level: 4, pre: [{ u: 'U7', kind: 'strict' }, { u: 'U3', kind: 'strict' }] },
+  U10: { piece: 'mixedsub', face: '까닭', std: '4수01-15', prior: 0.25, level: 4, pre: [{ u: 'U9', kind: 'support' }] },
+  U11: { piece: 'listing', face: '낯선 꼴', std: null, prior: 0.4, level: 3, pre: [{ u: 'U3', kind: 'support' }] },
+  U12: { piece: 'bound', face: '낯선 꼴', std: null, prior: 0.35, level: 4, pre: [{ u: 'U4', kind: 'strict' }, { u: 'U7', kind: 'strict' }] },
+};
+
+/** 부주의로 틀릴 확률(16.4절의 β). 임시 */
+export const BETA = 0.1;
+/** 한 단위의 답이 이웃 단위로 번지는 세기(증거에 곱하는 지수). 0이면 번지지 않는다. 임시 */
+export const SPREAD = 0.3;
+
+export function priors() {
+  return Object.fromEntries(Object.entries(UNITS).map(([k, u]) => [k, u.prior]));
+}
+
+/** 이 문항을 맞힐 확률(예상 정답률). eta는 아는 것 없이 맞힐 확률 */
+export function predicted(p, eta, beta = BETA) {
+  return p * (1 - beta) + (1 - p) * eta;
+}
+
+/** 맞음·틀림 하나를 받아 "안다" 확률을 고친다(베이즈). weight<1이면 증거를 약하게 친다. */
+export function bayes(p, correct, eta, beta = BETA, weight = 1) {
+  const lk = correct ? 1 - beta : beta; // 알 때
+  const ln = correct ? eta : 1 - eta; // 모를 때
+  const a = p * lk ** weight;
+  const b = (1 - p) * ln ** weight;
+  return a / (a + b);
+}
+
+function h(p) {
+  return p <= 0 || p >= 1 ? 0 : -(p * Math.log2(p) + (1 - p) * Math.log2(1 - p));
+}
+
+/** 이 문항을 내면 그 단위에 대해 기대되는 정보(불확실성이 줄어드는 양) */
+export function info(p, eta, beta = BETA) {
+  const ps = predicted(p, eta, beta);
+  return h(p) - (ps * h(bayes(p, true, eta, beta)) + (1 - ps) * h(bayes(p, false, eta, beta)));
+}
+
+/**
+ * 답 하나로 확률표를 고친다. 새 표를 돌려준다(원래 표는 그대로).
+ * - 그 단위는 온전히 고친다.
+ * - 맞으면: 절차 단위끼리만 선수 단위로 약하게 번진다(절차의 성공은 아래로 번지고, 이해는 번지지 않는다: 원칙 4).
+ * - 틀리면: 그 단위를 선수로 둔 위 단위로 약하게 번진다.
+ */
+export function update(probs, unit, correct, eta, beta = BETA) {
+  const next = { ...probs };
+  next[unit] = bayes(probs[unit], correct, eta, beta);
+  const me = UNITS[unit];
+  if (correct && me.face === '절차') {
+    for (const { u } of me.pre) {
+      if (UNITS[u].face === '절차') next[u] = bayes(probs[u], true, eta, beta, SPREAD);
+    }
+  }
+  if (!correct) {
+    for (const [k, other] of Object.entries(UNITS)) {
+      if (other.pre.some((x) => x.u === unit)) next[k] = bayes(probs[k], false, eta, beta, SPREAD);
+    }
+  }
+  return next;
+}
+
+/** 이 단위가 정해졌는가(0.15 아래나 0.85 위). 임시 */
+export function settled(p) {
+  return p < 0.15 || p > 0.85;
+}

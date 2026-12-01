@@ -1,0 +1,282 @@
+// 수학 지도: 탐색 판 시제품. 처음 화면 → 탐색 판(문항 8~12개) → 오늘 새로 보인 곳.
+// 지키는 것(전략 17.2·17.6절, 8절): 맞음·틀림을 보이지 않는다. 점수·개수·시간을 보이지 않는다.
+//   "나중에"는 언제든 누를 수 있고, 미룬 문항은 다른 모습으로 다시 온다. 판 끝에는 정보만 보인다.
+// 화면 글은 src/content/explore.json에 있다.
+import './app.css';
+import T from './content/explore.json';
+import look from './content/teacher-look.json';
+import teacherData from './content/teacher.json';
+import { makeItem, whyPicture } from './core/items.js';
+import { createRng } from './core/rng.js';
+import { UNITS } from './core/model.js';
+import { answer, createSession, defer, isDone, nextItem, summary } from './core/session.js';
+import * as B from './ui/boards.js';
+import { mixedEl, render, spoken } from './ui/frac-html.js';
+import { reloadIfWaiting, setupOffline } from './ui/offline.js';
+import { setMuted } from './ui/speech.js';
+import { loadPrefs, savePrefs, saveSession } from './ui/storage.js';
+import { createTalker } from './ui/talker.js';
+import { createTeacher } from './ui/teacher-view.js';
+
+const $ = (id) => document.getElementById(id);
+const voice = teacherData.voice;
+const talk = {
+  home: createTalker({ teacher: createTeacher($('home-teacher'), look, { unit: 2.5 }), caption: $('home-caption'), voice }),
+  play: createTalker({ teacher: createTeacher($('play-teacher'), look, { unit: 2.5 }), caption: $('play-caption'), voice }),
+  end: createTalker({ teacher: createTeacher($('end-teacher'), look, { unit: 2.5 }), caption: $('end-caption'), voice }),
+};
+
+let session = null;
+let item = null;
+let board = null;
+let shownAt = 0;
+let startedAt = '';
+const said = { why: false, hard: false };
+
+function show(id) {
+  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
+}
+
+function persist(ended = false) {
+  saveSession({ seed: session.seed, startedAt, endedAt: ended ? new Date().toISOString() : null, probs: session.probs, log: session.log });
+}
+
+// ---- 처음 화면 ----
+function home() {
+  if (reloadIfWaiting()) return; // 새 판이 받아져 있으면 처음 화면에서 다시 읽는다
+  show('home');
+  talk.home.say(T.home.lines.join(' '));
+}
+
+function start() {
+  talk.home.hush();
+  session = createSession(Math.floor(Math.random() * 1e9));
+  startedAt = new Date().toISOString();
+  said.why = false;
+  said.hard = false;
+  show('play');
+  step();
+}
+
+// ---- 탐색 판 ----
+function step() {
+  if (isDone(session)) return finish();
+  item = nextItem(session);
+  if (!item) return finish();
+  const G = T.gens[item.gen];
+  $('prompt').replaceChildren(render(G.prompt, item.params));
+  board = makeBoard(item);
+  $('board').replaceChildren(board.el);
+  $('done').disabled = !board.ready();
+  $('later').hidden = !item.unit; // 쉬어 가기 퍼즐에는 "나중에"가 없다
+  $('defer-box').hidden = true;
+  shownAt = performance.now();
+  board.focus?.();
+
+  const unit = item.unit && UNITS[item.unit];
+  let lead = '';
+  if (!item.unit) lead = session.n === 0 ? T.play.warm : T.play.rest;
+  else if (unit.face === '까닭' && !said.why) {
+    lead = T.play.whyFirst;
+    said.why = true;
+  } else if (unit.level >= 4 && !said.hard) {
+    lead = T.play.hardFirst;
+    said.hard = true;
+  }
+  talk.play.say([lead, spoken(G.title ?? G.prompt, item.params)].filter(Boolean).join(' '));
+}
+
+function changed() {
+  $('done').disabled = !board.ready();
+}
+
+function makeBoard(it) {
+  const p = it.params;
+  const G = T.gens[it.gen];
+  const L = { ...T.boards, emptyHint: T.play.emptyHint };
+  switch (it.view) {
+    case 'pairsum':
+      return B.pairsum(T.boards.bars, changed);
+    case 'numberline':
+      return B.numberline(p, changed);
+    case 'bars':
+      return B.bars(p, changed);
+    case 'choice': {
+      // 색칠된 그림을 보고 대분수 고르기
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const pic = B.bars({ bars: p.bars, d: p.d }, () => {}, p.shaded);
+      const c = B.choice(
+        p.options.map((o) => mixedEl(o.w, o.n, o.d)),
+        changed,
+        'choices four',
+      );
+      wrap.append(pic.el, c.el);
+      return { el: wrap, response: c.response, ready: c.ready, get edits() { return c.edits; } };
+    }
+    case 'choice3': {
+      let left;
+      let right;
+      if (it.gen === 'cmp-mi') {
+        const m = mixedEl(p.w, p.r, p.d);
+        const f = mixedEl(0, p.n, p.d);
+        [left, right] = p.side === 'mixed-left' ? [m, f] : [f, m];
+      } else {
+        const big = mixedEl(p.w1, p.r1, p.d);
+        const small = mixedEl(p.w2, p.r2, p.d);
+        [left, right] = p.bigLeft ? [big, small] : [small, big];
+      }
+      return B.compare(left, right, T.boards, changed);
+    }
+    case 'fracin':
+      return B.fracin(p, L, changed);
+    case 'twotier': {
+      if (it.gen === 'why-borrow') {
+        const answers = p.options.map((o) => (o.key === 'swap-sub' ? render(G.swap, p) : mixedEl(o.w, o.n, o.d)));
+        return B.twotier(render(G.q1, p), answers, T.boards.q2, p.reasons.map((k) => render(G.reasons[k], p)), changed);
+      }
+      const q1 = G.q1 ? render(G.q1, p) : T.boards.q1;
+      return B.twotier(q1, p.answers.map((k) => render(G.answers[k], p)), T.boards.q2, p.reasons.map((k) => render(G.reasons[k], p)), changed);
+    }
+    case 'cards':
+      return B.cards(p, L, changed);
+    case 'chips':
+      return B.chips(p, changed);
+    default:
+      throw new Error(`화면 꼴 없음: ${it.view}`);
+  }
+}
+
+function submit() {
+  if (!board?.ready()) return;
+  talk.play.hush();
+  session = answer(session, item, board.response(), { ms: Math.round(performance.now() - shownAt), edits: board.edits });
+  persist();
+  const lines = T.play.after;
+  talk.play.say(lines[session.n % lines.length]);
+  setTimeout(step, 700);
+}
+
+function later() {
+  talk.play.hush();
+  const box = $('defer-box');
+  box.hidden = false;
+  talk.play.say(T.play.deferAsk);
+}
+
+function deferWith(reason) {
+  session = defer(session, item, reason, { ms: Math.round(performance.now() - shownAt), edits: board?.edits ?? 0 });
+  persist();
+  $('defer-box').hidden = true;
+  talk.play.say(T.play.deferDone);
+  setTimeout(step, 900);
+}
+
+// ---- 판 끝 ----
+function finish() {
+  talk.play.hush();
+  persist(true);
+  const sum = summary(session);
+  show('end');
+  const grid = $('pieces');
+  grid.replaceChildren();
+  for (const [key, name] of Object.entries(T.pieces)) {
+    const card = document.createElement('div');
+    card.className = 'piece';
+    const title = document.createElement('div');
+    title.className = 'piece-name';
+    title.textContent = name;
+    const faces = document.createElement('div');
+    faces.className = 'faces';
+    for (const f of T.pieceFaces[key]) {
+      const chip = document.createElement('span');
+      const seen = sum.seen[key]?.includes(f);
+      chip.className = seen ? 'face seen' : 'face';
+      chip.textContent = T.faces[f];
+      faces.append(chip);
+    }
+    card.append(title, faces);
+    if (sum.seen[key]) card.classList.add('touched');
+    grid.append(card);
+  }
+  const whys = $('whys');
+  whys.replaceChildren();
+  for (const a of sum.whys) {
+    const G = T.gens[a.gen];
+    const pic = whyPicture({ gen: a.gen, params: a.params });
+    const vars = { ...a.params, ...(pic ?? {}) };
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn why-open';
+    btn.append(render(G.title ?? G.prompt, a.params)); // 보기만으로는 무엇을 물었는지 모르는 문항은 title을 쓴다
+    const body = document.createElement('div');
+    body.className = 'why-body';
+    body.hidden = true;
+    const text = document.createElement('p');
+    text.append(render(G.why, vars));
+    body.append(text);
+    if (pic) body.append(B.piecesPicture(pic));
+    btn.addEventListener('click', () => {
+      body.hidden = !body.hidden;
+      if (!body.hidden) talk.end.say(spoken(G.why, vars));
+    });
+    const box = document.createElement('div');
+    box.className = 'why';
+    box.append(btn, body);
+    whys.append(box);
+  }
+  $('why-title').hidden = sum.whys.length === 0;
+  $('next-name').textContent = sum.next ? T.pieces[sum.next] : '';
+  $('next').hidden = !sum.next;
+  talk.end.say(T.end.line);
+}
+
+// ---- 시작 ----
+function texts() {
+  document.title = T.appName;
+  for (const el of document.querySelectorAll('[data-t]')) {
+    const v = el.dataset.t.split('.').reduce((o, k) => o?.[k], T);
+    if (typeof v === 'string') el.textContent = v;
+  }
+  const box = $('defer-choices');
+  for (const [k, v] of Object.entries(T.play.deferReasons)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn defer-choice';
+    b.textContent = v;
+    b.addEventListener('click', () => deferWith(k === 'later' ? 'later' : k));
+    box.append(b);
+  }
+}
+
+texts();
+const prefs = loadPrefs();
+for (const id of ['sound', 'sound-play']) {
+  const box = $(id);
+  box.checked = prefs.sound;
+  box.addEventListener('change', () => {
+    setMuted(!box.checked);
+    for (const other of ['sound', 'sound-play']) $(other).checked = box.checked;
+    savePrefs({ ...loadPrefs(), sound: box.checked });
+  });
+}
+setMuted(!prefs.sound);
+$('start').addEventListener('click', start);
+$('done').addEventListener('click', submit);
+$('later').addEventListener('click', later);
+$('defer-skip').addEventListener('click', () => deferWith(null));
+$('quit').addEventListener('click', finish);
+$('again').addEventListener('click', home);
+
+// 개발 서버에서만: ?gen=틀이름 으로 그 틀의 문항 하나를 바로 띄운다(화면 점검용, 빌드에는 들어가지 않는다)
+const devGen = import.meta.env?.DEV && new URLSearchParams(location.search).get('gen');
+if (devGen) {
+  start();
+  item = makeItem(devGen, createRng(Number(new URLSearchParams(location.search).get('seed') ?? 1)), 'dev');
+  $('prompt').replaceChildren(render(T.gens[item.gen].prompt, item.params));
+  board = makeBoard(item);
+  $('board').replaceChildren(board.el);
+  $('later').hidden = false;
+} else home();
+// 오프라인에서도 열리게(https 주소에서만 켜진다. 집 와이파이 주소(http)에서는 조용히 넘어간다)
+setupOffline({ canReload: () => !$('home').hidden });

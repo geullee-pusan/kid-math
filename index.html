@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b4f5c" />
+    <title>수학 지도</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  </head>
+  <body>
+    <!-- 처음 화면 -->
+    <section id="home" class="screen" hidden>
+      <header class="top">
+        <h1 class="app-name" data-t="appName"></h1>
+        <span class="spacer"></span>
+        <label class="sound"><input id="sound" type="checkbox" /> <span data-t="play.sound"></span></label>
+        <a class="btn small parent" href="./check.html" data-t="home.parent"></a>
+      </header>
+      <div class="hello">
+        <div class="stage hello-stage"><div id="home-teacher"></div></div>
+        <div class="dialog">
+          <span class="nametag" data-t="teacherName"></span>
+          <div id="home-caption" class="caption" aria-live="polite"></div>
+        </div>
+      </div>
+      <main class="home-main">
+        <button id="start" class="btn primary huge" type="button" data-t="home.start"></button>
+      </main>
+    </section>
+
+    <!-- 탐색 판 -->
+    <section id="play" class="screen" hidden>
+      <header class="top">
+        <h1 class="app-name" data-t="appName"></h1>
+        <span class="spacer"></span>
+        <label class="sound"><input id="sound-play" type="checkbox" /> <span data-t="play.sound"></span></label>
+        <button id="quit" class="btn small" type="button" data-t="play.quit"></button>
+      </header>
+      <div class="hello">
+        <div class="stage hello-stage"><div id="play-teacher"></div></div>
+        <div class="dialog">
+          <span class="nametag" data-t="teacherName"></span>
+          <div id="play-caption" class="caption" aria-live="polite"></div>
+        </div>
+      </div>
+      <main class="play-main">
+        <section class="panel task">
+          <p id="prompt" class="prompt"></p>
+          <div id="board"></div>
+          <div id="defer-box" class="defer-box" hidden>
+            <p class="q" data-t="play.deferAsk"></p>
+            <div id="defer-choices" class="defer-choices"></div>
+            <button id="defer-skip" class="btn defer-skip" type="button" data-t="play.deferSkip"></button>
+          </div>
+        </section>
+        <footer class="play-foot">
+          <button id="later" class="btn big" type="button" data-t="play.later"></button>
+          <span class="spacer"></span>
+          <button id="done" class="btn primary big" type="button" data-t="play.done"></button>
+        </footer>
+      </main>
+    </section>
+
+    <!-- 판 끝: 정보만 보인다 -->
+    <section id="end" class="screen" hidden>
+      <header class="top">
+        <h1 class="app-name" data-t="appName"></h1>
+      </header>
+      <div class="hello">
+        <div class="stage hello-stage"><div id="end-teacher"></div></div>
+        <div class="dialog">
+          <span class="nametag" data-t="teacherName"></span>
+          <div id="end-caption" class="caption" aria-live="polite"></div>
+        </div>
+      </div>
+      <main class="end-main">
+        <section class="panel">
+          <h2 data-t="end.title"></h2>
+          <div id="pieces" class="pieces"></div>
+          <h2 id="why-title" data-t="end.whyAsk"></h2>
+          <div id="whys" class="whys"></div>
+          <p id="next" class="next"><span data-t="end.next"></span>: <b id="next-name"></b></p>
+          <button id="again" class="btn primary big" type="button" data-t="end.again"></button>
+        </section>
+      </main>
+    </section>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
