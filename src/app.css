@@ -279,3 +279,6 @@ a.btn {
   .compare .cmp-row { font-size: 34px; gap: 20px; }
   .btn.card, .btn.slot { width: 60px; }
 }
+.frac-slots { align-items: center; gap: 14px; }
+.frac-slots .frac-bar { width: 84px; }
+.btn.slot.empty { font-size: 15px; font-weight: 400; color: var(--muted); }

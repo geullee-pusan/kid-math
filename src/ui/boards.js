@@ -217,18 +217,24 @@ export function cards({ digits, slots }, labels, onChange) {
     deck.append(b);
     return b;
   });
-  const slotRow = h('div', 'slots');
+  // 칸은 분수 모양으로 놓는다: 자연수는 왼쪽, 분자는 위, 분모는 아래(2026-12-01 첫 기록에서 가로로 늘어놓은
+  // 칸 때문에 분자·분모를 바꿔 넣은 것으로 보여 고쳤다). 빈 칸에는 이름을 흐리게 적는다.
+  const slotRow = h('div', 'slots frac-slots');
   const slotBtns = names.map((nm, k) => {
     const b = button('', 'btn slot');
+    b.dataset.name = nm;
+    b.setAttribute('aria-label', nm);
     b.addEventListener('click', () => {
       filled[k] = null;
       draw();
     });
-    const wrap = h('div', 'slot-wrap');
-    wrap.append(b, h('span', 'slot-name', nm));
-    slotRow.append(wrap);
     return b;
   });
+  const [wBtn, nBtn, dBtn] = slots === 3 ? slotBtns : [null, ...slotBtns];
+  if (wBtn) slotRow.append(wBtn);
+  const fracBox = h('div', 'frac-in');
+  fracBox.append(nBtn, h('div', 'frac-bar'), dBtn);
+  slotRow.append(fracBox);
   const keep = button(labels.keep, 'btn primary keep');
   const listBox = h('div', 'kept');
   keep.addEventListener('click', () => {
@@ -242,7 +248,10 @@ export function cards({ digits, slots }, labels, onChange) {
     onChange();
   });
   function draw() {
-    slotBtns.forEach((b, k) => (b.textContent = filled[k] == null ? '' : String(digits[filled[k]])));
+    slotBtns.forEach((b, k) => {
+      b.textContent = filled[k] == null ? b.dataset.name : String(digits[filled[k]]);
+      b.classList.toggle('empty', filled[k] == null);
+    });
     cardBtns.forEach((b, i) => (b.disabled = filled.includes(i)));
     keep.disabled = filled.includes(null);
     listBox.replaceChildren(h('span', 'kept-title', labels.listTitle));

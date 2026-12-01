@@ -6,6 +6,8 @@ import { UNITS } from './core/model.js';
 import teacherData from './content/teacher.json';
 import { koreanVoices, pickVoice, setVoicePreference, speak, stopSpeaking, voicesReady } from './ui/speech.js';
 import { loadPrefs, loadSessions, savePrefs } from './ui/storage.js';
+import { counts, flush } from './ui/send.js';
+import { loadSync, logPath, putFile, saveSync } from './ui/sync.js';
 
 // ---- 선생님 목소리 고르기 ----
 async function drawVoices() {
@@ -48,6 +50,47 @@ async function drawVoices() {
   box.append(now);
 }
 drawVoices();
+
+// ---- 기록 보내기 설정(형제 앱 점검 화면과 같은 꼴) ----
+const failText = (result) => `보내지 못했어요 (${result.status || '연결 안 됨'}) ${result.detail ?? ''}`;
+const sync = loadSync();
+const keyNote = () => (sync.token ? '저장된 키가 있어요 (바꾸려면 새로 입력)' : '');
+const drawCounts = () => {
+  const c = counts();
+  document.getElementById('counts').textContent = `이 기기의 판 기록 ${c.all}개, 아직 못 보낸 것 ${c.unsent}개`;
+};
+document.getElementById('repo').value = sync.repo;
+document.getElementById('token').placeholder = keyNote();
+const currentSync = () => ({ repo: document.getElementById('repo').value || document.getElementById('repo').placeholder, token: document.getElementById('token').value || sync.token });
+document.getElementById('syncform').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const next = currentSync();
+  const saved = saveSync(next);
+  sync.repo = next.repo.trim();
+  sync.token = next.token.trim();
+  document.getElementById('repo').value = sync.repo;
+  document.getElementById('token').value = '';
+  document.getElementById('token').placeholder = keyNote();
+  document.getElementById('syncstatus').textContent = saved ? '이 기기에 저장했어요. 쌓인 기록을 보내는 중…' : '저장하지 못했어요.';
+  if (saved) {
+    const r = await flush('check');
+    document.getElementById('syncstatus').textContent = r.ok ? `저장했어요. 기록 ${r.sent}개를 보냈어요.` : `저장했어요. ${failText(r)}`;
+    drawCounts();
+  }
+});
+document.getElementById('synctest').addEventListener('click', async () => {
+  document.getElementById('syncstatus').textContent = '보내는 중…';
+  const body = { kind: 'sync-test', at: new Date().toISOString() };
+  const result = await putFile(currentSync(), logPath('sync-test'), `${JSON.stringify(body, null, 2)}\n`, '기록 전송 시험');
+  document.getElementById('syncstatus').textContent = result.ok ? `보냈어요: ${result.detail}` : failText(result);
+});
+document.getElementById('flush').addEventListener('click', async () => {
+  document.getElementById('syncstatus').textContent = '보내는 중…';
+  const r = await flush('check');
+  document.getElementById('syncstatus').textContent = r.skipped ? '저장소와 인증키를 먼저 저장해 주세요.' : r.ok ? `${r.sent}개 보냈어요.` : `${r.sent}개 보낸 뒤 멈췄어요. ${failText(r)}`;
+  drawCounts();
+});
+drawCounts();
 
 const $ = (id) => document.getElementById(id);
 const sessions = loadSessions().sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));

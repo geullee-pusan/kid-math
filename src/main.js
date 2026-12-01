@@ -13,6 +13,7 @@ import { answer, createSession, defer, isDone, nextItem, summary } from './core/
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
+import { flush } from './ui/send.js';
 import { setMuted, setVoicePreference, voicesReady } from './ui/speech.js';
 import { loadPrefs, savePrefs, saveSession } from './ui/storage.js';
 import { createTalker } from './ui/talker.js';
@@ -195,6 +196,7 @@ function deferWith(reason) {
 function finish() {
   talk.play.hush();
   persist(true);
+  flush(appVersion); // 판이 끝나면 기록을 올린다(설정이 없으면 건너뛴다)
   const sum = summary(session);
   show('end');
   const grid = $('pieces');
@@ -300,3 +302,17 @@ if (devGen) {
 } else home();
 // 오프라인에서도 열리게(https 주소에서만 켜진다. 집 와이파이 주소(http)에서는 조용히 넘어간다)
 setupOffline({ canReload: () => !$('home').hidden });
+
+// 기록 보내기: 앱 판 번호를 붙여 올린다. 열 때와 인터넷이 돌아올 때 못 보낸 것을 올린다.
+let appVersion = import.meta.env?.DEV ? 'dev' : 'unknown';
+(async () => {
+  if (!import.meta.env?.DEV) {
+    try {
+      appVersion = (await (await fetch('./build.json', { cache: 'no-store' })).json()).version;
+    } catch {
+      // 오프라인이면 판 번호 없이 둔다
+    }
+  }
+  flush(appVersion);
+})();
+addEventListener('online', () => flush(appVersion));
