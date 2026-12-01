@@ -1,5 +1,5 @@
-// 선생님 목소리. 기기의 음성 합성을 쓴다. (같은 아이를 위한 파이썬 학습 앱의 speech.js를 가져와 목소리 고르기만 고쳤다. 아래 pickVoice)
-// Google 인터넷 목소리를 고르면 읽을 글이 Chrome을 거쳐 Google로 간다. 화면 글(문제 문장)만 가고 아이 기록은 가지 않는다.
+// 선생님 목소리. 기기의 음성 합성을 쓴다. 밖으로 나가는 요청이 없다. (같은 아이를 위한 파이썬 학습 앱의 speech.js를 가져와, 부모가 기기별로 목소리를 고르는 기능만 더했다. 아래 pickVoice)
+// 부모가 인터넷 목소리(Google 등)를 고르면 그때만 읽을 글이 그 서비스로 간다. 화면 글만 가고 아이 기록은 가지 않는다.
 // 목소리는 하나로 일정하다: 기기의 한국어 목소리를 높고 조금 빠르게 해서 어린이 목소리처럼 들리게 한다(teacher.json의 voice).
 // 목소리 고르기와 Chrome 버그 피하기는 지하철 게임에서 확인한 방법이다.
 
@@ -23,29 +23,26 @@ export function koreanVoices() {
   }
 }
 
-// (이 앱에서 더한 것, 2026-12-01) 윈도우 PC의 기기 목소리(Microsoft Heami)는 높낮이(pitch)를 무시해서
-// 큐브 선생님이 어른 목소리로 들린다(퍼즐 연구소에서도 같았다). Chrome의 인터넷 목소리(Google 한국의)는
-// 높낮이를 따른다. 그래서 안드로이드가 아닌 기기에서는 인터넷이 될 때 Google 목소리를 먼저 쓴다.
-// 부모가 점검 화면에서 목소리를 직접 고르면 그것을 쓴다(setVoicePreference).
+// (이 앱에서 더한 것, 2026-12-01) 기본은 형제 앱과 같다: 기기 목소리를 쓰고, 안드로이드에서는 언어만 정한다.
+// 바깥 서비스에 기대지 않는다(부모 결정 2026-12-01).
+// 다만 윈도우 PC의 기기 목소리(Microsoft Heami)는 높낮이(pitch)를 무시해 어른 목소리로 들린다.
+// 부모가 점검 화면에서 그 기기의 목소리를 직접 고르면(예: Chrome의 Google 한국의) 그것을 쓴다(setVoicePreference).
 let preferred = null;
 
-/** 쓸 목소리 이름을 정한다. null이면 저절로 고른다 */
+/** 쓸 목소리 이름을 정한다. null이면 기본(형제 앱과 같음) */
 export function setVoicePreference(name) {
   preferred = name || null;
 }
 
-/** 이번 말에 쓸 목소리. 안드로이드에서 저절로 고를 때는 정하지 않는다(null: 언어만 정함) */
+/** 이번 말에 쓸 목소리. null이면 언어만 정한다 */
 export function pickVoice() {
   const ko = koreanVoices();
   if (preferred) {
     const v = ko.find((x) => x.name === preferred);
     if (v) return v;
   }
+  // 안드로이드는 목소리를 정하면 소리가 안 날 때가 있어 언어만 정한다(지하철 게임에서 확인).
   if (isAndroid()) return null;
-  if (navigator.onLine !== false) {
-    const google = ko.find((v) => !v.localService && /google/i.test(v.name));
-    if (google) return google;
-  }
   return ko[0] ?? null;
 }
 

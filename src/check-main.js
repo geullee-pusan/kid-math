@@ -14,7 +14,7 @@ async function drawVoices() {
   const prefs = loadPrefs();
   setVoicePreference(prefs.voice ?? null);
   const sample = '안녕하세요. 저는 큐브 선생님이에요. 오늘은 분수 지도를 그려 볼 거예요.';
-  const rows = [{ name: null, label: '저절로 고르기(추천)' }, ...koreanVoices().map((v) => ({ name: v.name, label: `${v.name} (${v.localService ? '기기' : '인터넷'})` }))];
+  const rows = [{ name: null, label: '기본(퍼즐 연구소·파이썬 앱과 같음, 기기 목소리)' }, ...koreanVoices().map((v) => ({ name: v.name, label: `${v.name} (${v.localService ? '기기' : '인터넷'})` }))];
   box.replaceChildren();
   for (const r of rows) {
     const row = document.createElement('div');
