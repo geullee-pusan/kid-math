@@ -6,9 +6,14 @@ const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 const puts = [];
 let fail = false;
+const files = new Set();
 globalThis.fetch = async (url, opts) => {
   puts.push({ url, body: JSON.parse(opts.body) });
-  return fail ? { ok: false, status: 401, json: async () => ({ message: 'Bad credentials' }) } : { ok: true, status: 201 };
+  if (fail) return { ok: false, status: 401, json: async () => ({ message: 'Bad credentials' }) };
+  // 진짜 GitHub처럼: 같은 이름의 파일이 있으면 sha 없이 만들 수 없다(422)
+  if (files.has(url)) return { ok: false, status: 422, json: async () => ({ message: 'sha was not supplied' }) };
+  files.add(url);
+  return { ok: true, status: 201 };
 };
 
 const { saveSession, loadSessions } = await import('../src/ui/storage.js');
@@ -61,6 +66,24 @@ test('전송 기능 전에 저장된 판(rev 없음)도 한 번만 보낸다', a
   all2.find((x) => x.seed === 9).sentRev = null;
   all2.find((x) => x.seed === 9).rev = undefined;
   localStorage.setItem('mathmap.v1.sessions', JSON.stringify(all2));
+  assert.equal((await flush()).sent, 0, '같은 파일이 이미 있어 다시 쌓지 않는다');
+  assert.equal(counts().unsent, 0);
+});
+
+test('같은 판을 두 화면이 엇갈려 보내도 저장소에는 하나만 쌓인다', async () => {
+  const all = JSON.parse(localStorage.getItem('mathmap.v1.sessions'));
+  all.push({ seed: 42, startedAt: '2026-12-01T10:00:00Z', endedAt: '2026-12-01T10:05:00Z', log: [{ i: 0 }] });
+  localStorage.setItem('mathmap.v1.sessions', JSON.stringify(all));
   assert.equal((await flush()).sent, 1);
-  assert.equal((await flush()).sent, 0);
+  // 옛 판 화면이 "보냈음" 표시를 지워 버린 경우
+  const again = JSON.parse(localStorage.getItem('mathmap.v1.sessions'));
+  const t = again.find((x) => x.seed === 42);
+  t.sentRev = null;
+  delete t.rev;
+  localStorage.setItem('mathmap.v1.sessions', JSON.stringify(again));
+  const r = await flush();
+  assert.equal(r.ok, true);
+  assert.equal(r.sent, 0, '이미 있는 파일이라 새로 쌓지 않는다');
+  assert.equal([...files].filter((u) => u.includes('-s42-')).length, 1);
+  assert.equal(counts().unsent, 0);
 });

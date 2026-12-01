@@ -167,3 +167,13 @@ $('export').addEventListener('click', () => {
   a.click();
   URL.revokeObjectURL(a.href);
 });
+
+// 판 번호: 탭이 새 판을 쓰고 있는지 확인한다
+(async () => {
+  try {
+    const b = await (await fetch('./build.json', { cache: 'no-store' })).json();
+    document.getElementById('build').textContent = `판 ${b.version} (${b.builtAt.slice(0, 16).replace('T', ' ')} UTC)`;
+  } catch {
+    document.getElementById('build').textContent = import.meta.env?.DEV ? '개발 서버' : '';
+  }
+})();

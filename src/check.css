@@ -16,3 +16,4 @@ td.defer { color: var(--muted); }
 .syncform { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; }
 .syncform input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; }
 .syncform .row { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.build { font-size: 15px; opacity: 0.85; }
