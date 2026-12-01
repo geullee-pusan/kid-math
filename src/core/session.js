@@ -1,7 +1,7 @@
 // 탐색 판 한 번의 흐름. 순수 함수만 둔다(같은 시드와 같은 답이면 늘 같은 판).
 // 근거: docs/전략.md 17.2절(탐색 판), 17.6절 장치 4("나중에"), 16.4절(반반 나누기).
 import { GENS, gensFor, gradeItem, makeItem } from './items.js';
-import { BETA, UNITS, info, predicted, priors, replay, settled, update } from './model.js';
+import { BETA, UNITS, history, info, predicted, priors, settledWith, update } from './model.js';
 import { createRng, seedFrom } from './rng.js';
 
 /** 판의 규칙. 모두 임시 */
@@ -14,8 +14,11 @@ export const RULES = {
   returnGap: 2, // 미룬 문항은 다른 문항이 이만큼 지난 뒤에 돌아온다
 };
 
-export function createSession(seed, startProbs = priors()) {
-  return { seed, n: 0, probs: { ...startProbs }, asked: {}, used: {}, deferred: [], wrongStreak: 0, log: [] };
+/** start: 시작 확률표, 또는 startProbs()가 준 { probs, counts } */
+export function createSession(seed, start = priors()) {
+  const probs = start.probs ?? start;
+  const counts = start.counts ?? {};
+  return { seed, n: 0, probs: { ...probs }, counts: { ...counts }, asked: {}, used: {}, deferred: [], wrongStreak: 0, log: [] };
 }
 
 function bandWeight(ps) {
@@ -38,7 +41,7 @@ export function candidates(state) {
   const out = [];
   for (const unit of Object.keys(UNITS)) {
     const p = state.probs[unit];
-    if (settled(p)) continue;
+    if (settledWith(p, state.counts?.[unit] ?? 0)) continue;
     if ((state.asked[unit] ?? 0) >= RULES.maxPerUnit) continue;
     const d = state.deferred.find((x) => x.unit === unit);
     if (d && state.n - d.at <= RULES.returnGap) continue;
@@ -90,6 +93,7 @@ export function answer(state, item, response, meta = {}) {
   if (item.unit) {
     s.probs = update(state.probs, item.unit, correct, item.eta, BETA, weak ? 0.5 : 1); // 답과 까닭이 엇갈리면 절반 세기
     s.asked[item.unit] = (s.asked[item.unit] ?? 0) + 1;
+    s.counts = { ...(s.counts ?? {}), [item.unit]: (s.counts?.[item.unit] ?? 0) + 1 };
     s.used[item.unit] = [...(s.used[item.unit] ?? []), item.gen];
     s.deferred = s.deferred.filter((x) => x.unit !== item.unit);
   }
@@ -148,5 +152,7 @@ export function summary(state) {
 export function startProbs(sessions) {
   const etaOf = (gen) => GENS[gen]?.eta ?? null;
   const skip = (e, s) => e.gen.startsWith('cards-') && String(s.startedAt) < '2026-12-01T09:30';
-  return replay(sessions, etaOf, skip);
+  // 지금의 채점 규칙으로 다시 채점한다(예: 두 단 문항의 "답과 까닭이 엇갈림"은 나중에 생긴 규칙이다)
+  const regrade = (e) => (GENS[e.gen] && e.params && 'response' in e ? GENS[e.gen].grade(e.params, e.response) : null);
+  return history(sessions, etaOf, skip, regrade);
 }

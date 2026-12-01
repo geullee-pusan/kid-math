@@ -103,16 +103,40 @@ export function settled(p) {
  * - weak 표시가 있는 답은 절반 세기로 친다.
  * etaOf(gen): 그 틀의 "몰라도 맞힐 확률"
  */
-export function replay(sessions, etaOf, skip = () => false) {
+export function replay(sessions, etaOf, skip = () => false, regrade = null) {
+  return history(sessions, etaOf, skip, regrade).probs;
+}
+
+/**
+ * replay와 같되, 단위마다 몇 번 답했는지(counts)도 함께 돌려준다.
+ * regrade(e)가 있으면 지금의 채점 규칙으로 다시 채점한다({correct, weak}). 채점 규칙이 고쳐져도 옛 기록을 바르게 쓴다.
+ */
+export function history(sessions, etaOf, skip = () => false, regrade = null) {
   let probs = priors();
+  const counts = {};
   const ordered = [...sessions].sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
   for (const s of ordered) {
+    const seen = new Set(); // 같은 판에서 같은 문항이 두 번 적힌 것(두 번 누름)은 한 번만 센다
     for (const e of s.log ?? []) {
       if (e.kind !== 'answer' || !e.unit || !UNITS[e.unit] || skip(e, s)) continue;
+      const key = JSON.stringify([e.gen, e.params]);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const eta = etaOf(e.gen);
       if (eta == null) continue;
-      probs = update(probs, e.unit, e.correct, eta, BETA, e.weak ? 0.5 : 1);
+      const g = regrade?.(e) ?? { correct: e.correct, weak: e.weak };
+      probs = update(probs, e.unit, g.correct, eta, BETA, g.weak ? 0.5 : 1);
+      counts[e.unit] = (counts[e.unit] ?? 0) + 1;
     }
   }
-  return probs;
+  return { probs, counts };
+}
+
+/**
+ * 이 단위를 더 묻지 않아도 되는가. 높은 쪽(0.85 위)은 바로 정한다.
+ * 낮은 쪽(0.15 아래)은 서로 다른 문항 두 개 이상에 답했을 때만 정한다(원칙 2: 한 문제로 칠하지 않는다).
+ * 2026-12-01 기록: 문항 하나(답과 까닭이 엇갈린 것 포함)로 "비어 있음"이 정해져 다시 묻지 않게 됐다.
+ */
+export function settledWith(p, count = 0) {
+  return p > 0.85 || (p < 0.15 && count >= 2);
 }

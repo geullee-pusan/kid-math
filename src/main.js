@@ -48,6 +48,7 @@ voicesReady(); // 퍼즐 앱처럼 시작하자마자 목록을 불러 두게 �
 
 let session = null;
 let item = null;
+let answered = false; // 한 문항에 답은 한 번만(2026-12-01 기록: "다 했어요"를 두 번 눌러 같은 답이 두 번 적혔다)
 let board = null;
 let shownAt = 0;
 let startedAt = '';
@@ -87,9 +88,11 @@ function step() {
   const G = T.gens[item.gen];
   $('prompt').replaceChildren(render(G.prompt, item.params));
   board = makeBoard(item);
+  answered = false;
   $('board').replaceChildren(board.el);
   $('done').disabled = !board.ready();
   $('later').hidden = !item.unit; // 쉬어 가기 퍼즐에는 "나중에"가 없다
+  $('later').disabled = false;
   $('defer-box').hidden = true;
   shownAt = performance.now();
   board.focus?.();
@@ -108,7 +111,7 @@ function step() {
 }
 
 function changed() {
-  $('done').disabled = !board.ready();
+  $('done').disabled = answered || !board.ready();
 }
 
 function makeBoard(it) {
@@ -175,7 +178,10 @@ function makeBoard(it) {
 }
 
 function submit() {
-  if (!board?.ready()) return;
+  if (answered || !board?.ready()) return;
+  answered = true;
+  $('done').disabled = true;
+  $('later').disabled = true;
   talk.play.hush();
   session = answer(session, item, board.response(), { ms: Math.round(performance.now() - shownAt), edits: board.edits });
   persist();
@@ -185,6 +191,7 @@ function submit() {
 }
 
 function later() {
+  if (answered) return;
   talk.play.hush();
   const box = $('defer-box');
   box.hidden = false;
@@ -192,6 +199,10 @@ function later() {
 }
 
 function deferWith(reason) {
+  if (answered) return;
+  answered = true;
+  $('done').disabled = true;
+  $('later').disabled = true;
   session = defer(session, item, reason, { ms: Math.round(performance.now() - shownAt), edits: board?.edits ?? 0 });
   persist();
   $('defer-box').hidden = true;

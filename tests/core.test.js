@@ -247,11 +247,12 @@ test('지난 판에서 시작: 맞힌 칸은 정해지고, 화면 결함 시절�
       ok('U8', 'madd-in'), ok('U9', 'msub-in'), ok('U12', 'bound-mixed'),
     ],
   };
-  const p = startProbs([old]);
+  const start = startProbs([old]);
+  const p = start.probs;
   for (const u of ['U3', 'U7', 'U8', 'U9']) assert.ok(p[u] > 0.85, `${u} ${p[u]}`);
   assert.equal(p.U11, priors().U11, '카드 문항은 건너뛴다');
   // 다음 판은 위 칸(5학년)부터 묻는다: 쉬운 시작 뒤 첫 몇 문항에 위 칸이 나온다
-  let s = createSession(5, p);
+  let s = createSession(5, start);
   const units = [];
   for (let k = 0; k < 6 && !isDone(s); k++) {
     const it = nextItem(s);
@@ -280,4 +281,25 @@ test('분모가 다른 분수 문항에는 기약분수만 나온다', () => {
       assert.equal(g(p.c, p.d), 1, `${gen} ${p.c}/${p.d}`);
     }
   }
+});
+
+test('한 문항으로는 빈 칸이라고 정하지 않는다: 두 번 답해야 낮은 쪽으로 정해진다', () => {
+  const it = makeItem('msub-unlike-in', createRng(3), 'm');
+  let s = createSession(9);
+  s = answer(s, nextItem(s), rightAnswer(nextItem(s)));
+  s = answer(s, it, wrongAnswer(it));
+  assert.ok(s.probs.U20 < 0.15);
+  assert.ok(candidates(s).some((c) => c.unit === 'U20'), '한 번 틀린 칸은 다시 물을 수 있다');
+});
+
+test('지난 기록을 지금 규칙으로 다시 채점하고, 두 번 눌러 겹친 답은 한 번만 센다', () => {
+  const it = makeItem('why-borrow', createRng(7), 'w');
+  const p = it.params;
+  const resp = { answer: p.options.findIndex((o) => o.key === 'borrow-10'), reason: p.reasons.indexOf('ok') };
+  const e = { kind: 'answer', unit: 'U10', gen: 'why-borrow', params: p, response: resp, correct: false }; // 옛 규칙: weak 없음
+  const one = startProbs([{ startedAt: '2026-12-01T10:00Z', log: [e] }]);
+  const two = startProbs([{ startedAt: '2026-12-01T10:00Z', log: [e, { ...e }] }]);
+  assert.equal(one.counts.U10, 1);
+  assert.equal(two.counts.U10, 1, '겹친 답');
+  assert.ok(one.probs.U10 > update(priors(), 'U10', false, it.eta).U10, '약한 증거로 다시 채점');
 });
