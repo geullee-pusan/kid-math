@@ -3,7 +3,51 @@ import './app.css';
 import './check.css';
 import T from './content/explore.json';
 import { UNITS } from './core/model.js';
-import { loadSessions } from './ui/storage.js';
+import teacherData from './content/teacher.json';
+import { koreanVoices, pickVoice, setVoicePreference, speak, stopSpeaking, voicesReady } from './ui/speech.js';
+import { loadPrefs, loadSessions, savePrefs } from './ui/storage.js';
+
+// ---- 선생님 목소리 고르기 ----
+async function drawVoices() {
+  await voicesReady();
+  const box = document.getElementById('voices');
+  const prefs = loadPrefs();
+  setVoicePreference(prefs.voice ?? null);
+  const sample = '안녕하세요. 저는 큐브 선생님이에요. 오늘은 분수 지도를 그려 볼 거예요.';
+  const rows = [{ name: null, label: '저절로 고르기(추천)' }, ...koreanVoices().map((v) => ({ name: v.name, label: `${v.name} (${v.localService ? '기기' : '인터넷'})` }))];
+  box.replaceChildren();
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'voice-row';
+    const pick = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'voice';
+    radio.checked = (prefs.voice ?? null) === r.name;
+    radio.addEventListener('change', () => {
+      savePrefs({ ...loadPrefs(), voice: r.name });
+      setVoicePreference(r.name);
+      now.textContent = `지금 쓰는 목소리: ${pickVoice()?.name ?? '기기 기본(언어만 정함)'}`;
+    });
+    pick.append(radio, ` ${r.label}`);
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'btn small';
+    play.textContent = '들어 보기';
+    play.addEventListener('click', () => {
+      stopSpeaking();
+      setVoicePreference(r.name);
+      speak(sample, teacherData.voice).finally(() => setVoicePreference(loadPrefs().voice ?? null));
+    });
+    row.append(pick, play);
+    box.append(row);
+  }
+  const now = document.createElement('p');
+  now.className = 'muted';
+  now.textContent = `지금 쓰는 목소리: ${pickVoice()?.name ?? '기기 기본(언어만 정함)'}`;
+  box.append(now);
+}
+drawVoices();
 
 const $ = (id) => document.getElementById(id);
 const sessions = loadSessions().sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));

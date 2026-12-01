@@ -13,7 +13,7 @@ import { answer, createSession, defer, isDone, nextItem, summary } from './core/
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
-import { setMuted, voicesReady } from './ui/speech.js';
+import { setMuted, setVoicePreference, voicesReady } from './ui/speech.js';
 import { loadPrefs, savePrefs, saveSession } from './ui/storage.js';
 import { createTalker } from './ui/talker.js';
 import { createTeacher } from './ui/teacher-view.js';
@@ -280,6 +280,7 @@ for (const id of ['sound', 'sound-play']) {
   });
 }
 setMuted(!prefs.sound);
+setVoicePreference(prefs.voice ?? null); // 부모용 화면에서 고른 목소리(없으면 저절로)
 $('start').addEventListener('click', start);
 $('done').addEventListener('click', submit);
 $('later').addEventListener('click', later);

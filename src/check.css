@@ -9,3 +9,7 @@ th { background: #f1f3f5; }
 td.ok { color: var(--good); font-weight: 700; }
 td.no { color: #c92a2a; font-weight: 700; }
 td.defer { color: var(--muted); }
+.voices { display: flex; flex-direction: column; gap: 6px; }
+.voice-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.voice-row label { display: flex; align-items: center; gap: 6px; }
+.voice-row input { width: 22px; height: 22px; }
