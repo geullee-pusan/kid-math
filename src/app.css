@@ -422,3 +422,31 @@ a.btn {
 .area-table td.pick { cursor: pointer; }
 .area-table tr.level-row td, .area-table tr.level-row th { background: #f1f3f5; font-weight: 700; font-size: 15px; border-bottom: none; }
 .progress-parent { display: flex; flex-direction: column; gap: 6px; }
+
+/* 강의(학습하기·공부하기) */
+.lesson-tag { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #0f6e56; background: #e1f5ee; border-radius: 8px; padding: 4px 10px; display: inline-block; }
+.lesson-scenes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.lesson-scene { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-left: 4px solid #5dcaa5; background: #f8fbfa; }
+.lesson-scene p { margin: 0; font-size: 20px; }
+.lesson-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.lesson-choose { display: flex; gap: 12px; flex-wrap: wrap; }
+.lesson-wrap .lesson-idea { font-size: 24px; font-weight: 700; margin: 0 0 8px; }
+.lesson-wrap .lesson-after { margin: 0; color: var(--muted); }
+.lp-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+.lp-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lp-label { font-size: 16px; font-weight: 700; }
+.lp-grid { width: 150px; height: 150px; }
+.lp-line { width: min(100%, 420px); height: auto; }
+.lp-num { font-size: 13px; fill: var(--ink); }
+.lp-bars { display: flex; gap: 8px; flex-wrap: wrap; }
+.lp-bar { display: flex; width: 120px; height: 28px; border: 2px solid #495057; border-radius: 4px; overflow: hidden; }
+.lp-bar.hot { border-color: #d85a30; box-shadow: 0 0 0 2px #fae0d6; }
+.lp-part { flex: 1; border-right: 1px solid #adb5bd; background: #fff; }
+.lp-part:last-child { border-right: none; }
+.lp-part.on { background: #5dcaa5; }
+.study-box { display: flex; flex-direction: column; gap: 8px; }
+.study-list { display: flex; flex-direction: column; gap: 8px; }
+.study-item { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+.study-item.recommended { border-color: #1d9e75; border-width: 2px; }
+.study-tag { font-size: 13px; font-weight: 700; color: #0f6e56; background: #e1f5ee; border-radius: 6px; padding: 2px 8px; }
+.area-table td.pick:hover { outline: 2px solid #1d9e75; outline-offset: -2px; }

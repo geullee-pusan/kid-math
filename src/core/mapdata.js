@@ -23,9 +23,10 @@ export function semIndex(grade) {
 }
 
 /**
- * @param {{ map: object, habits: object, progress: { school: string, course: string } }} data
+ * @param {{ map: object, habits: object, progress: { school: string, course: string }, lessons?: object }} data
+ *   lessons: 강의 데이터(content/lessons.json). 없으면 강의는 그림 설명 없이 예제·짝·확인만 한다
  */
-export function makeContext({ map, habits, progress }) {
+export function makeContext({ map, habits, progress, lessons = null }) {
   const pieces = {};
   for (const p of map.pieces) pieces[p.id] = { ...p, sem: semIndex(p.grade) };
   // 엄격한 선(보류 아님)만 번지기에 쓴다. 보류 선(held)은 두 판단이 엇갈린 선이다.
@@ -70,6 +71,7 @@ export function makeContext({ map, habits, progress }) {
     cellGens,
     habits: habitList,
     habitRules: habits?.rules ?? {},
+    lessons: lessons?.lessons ?? {},
     progress: {
       school: progress.school,
       course: progress.course,

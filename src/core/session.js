@@ -8,6 +8,10 @@
 //   → ③ 같은 조각·얼굴의 다른 틀 문항(없으면 같은 조각·얼굴의 문제은행 문항). 답은 수업 직후라 약하게 센다.
 // 심화 사다리: 교과 진도선과 그 아래 학기의 조각 가운데 "거의" 이상인 조각에 문제은행 문항을, 아이가 맞힌 깊이의 다음으로.
 //   첫 풀이가 있거나 앱에서 낸 문항은 28일 뒤에만 다시 낸다. 지금 푸는 책(book.current)과 조각 없는 문항은 내지 않는다.
+// 강의(src/core/lesson.js, 설계 docs/학습하기_공부하기_설계.md 1절): 재기에서 한 번 틀리면 다른 꼴로 한 번 더 재고(probe),
+//   또 틀리거나 "어떻게 시작할지 모르겠어요"를 고르면 그 자리에서 강의 한 편을 연다. 한 판에 강의는 하나(보완 꾸러미도 하나로 친다).
+//   찍기처럼 빠른 오답, 버릇 덫에서만 틀린 것은 가르치지 않는다. 강의 단계는 판 길이에 더해진다(판이 강의 때문에 잘리지 않게).
+//   아이가 진도와 성취도에서 고른 강의(공부하기)는 그 강의만 하는 짧은 판이다.
 // 늘 지키는 것:
 //   - 몸풀기(pairsum)는 내지 않는다(2026-12-02 부모 결정). 쉬운 시작은 다시 확인 문항이 맡는다. 첫 판은 교과 진도 칸부터.
 //   - 잇달아 두 번 틀리면 다음은 가장 맞힐 법한 문항.
@@ -21,6 +25,7 @@ import { FACE_BETA, info, predicted, settledWith } from './model.js';
 import { applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
 import { BANK, bankItem, canServe, gradeBank, onMap } from './bank.js';
 import { pickTrapHabit } from './habits.js';
+import { LESSON, LESSON_SLOT, WEAK_STEPS, afterLessonAnswer, applyChoice, canTeach, isFastWrong, lessonStep, planLesson } from './lesson.js';
 import { createRng, seedFrom } from './rng.js';
 
 /** 판의 규칙. 모두 임시 */
@@ -42,9 +47,10 @@ export const SLOTS = ['review', 'return', 'fix', 'course', 'ladder', 'explore', 
  * start: state.js buildState()의 결과. ctx: mapdata.js makeContext()의 결과.
  * 판의 상태는 데이터만 담는다(structuredClone으로 복사한다).
  */
-export function createSession(ctx, seed, start) {
+export function createSession(ctx, seed, start, opts = {}) {
   const today = start?.today ?? '1970-01-01';
   const habits = start?.habits ?? {};
+  const study = opts.study ? planLesson(ctx, { ...(start ?? {}), today }, opts.study, 'kid') : null;
   return {
     seed,
     today,
@@ -55,7 +61,13 @@ export function createSession(ctx, seed, start) {
     genLast: { ...(start?.genLast ?? {}) },
     habits: structuredClone(habits),
     trap: start ? pickTrapHabit(habits, ctx, today) : null,
-    fix: planFix(ctx, start),
+    fix: study ? null : planFix(ctx, start),
+    study: !!study, // 공부하기(아이가 고른 강의만 하는 판)
+    lesson: study, // 지금 하는 강의(없으면 null)
+    lessonUsed: !!study, // 이 판에서 강의를 이미 열었는가(한 판에 하나)
+    probe: null, // 다른 꼴로 한 번 더 잴 칸 { key, gen }
+    probes: 0,
+    extra: 0, // 강의 단계 수(판 길이에 더한다)
     bankSeen: { ...(start?.bankSeen ?? {}) },
     ladder: { ...(start?.ladder ?? {}) },
     ladderStop: {},
@@ -70,7 +82,9 @@ export function createSession(ctx, seed, start) {
   };
 }
 
-const total = (state) => RULES.maxItems + (state.warm ? 1 : 0);
+const total = (state) => RULES.maxItems + (state.warm ? 1 : 0) + (state.extra ?? 0);
+/** 보완 꾸러미도 강의 하나로 친다 */
+const lessonBlocked = (state) => state.lessonUsed || !!state.fix;
 
 /**
  * 이 판의 보완 꾸러미(없으면 null). start.fixNeeds(state.js)의 첫 칸으로 짠다.
@@ -224,6 +238,13 @@ function pick(ctx, state, slot) {
         x.score = (c.n === 0 ? 1 : 0) + x.info * bandWeight(x.ps) - (x.repeat ? 0.5 : 0);
         list.push(x);
       }
+      // 빈 면은 판마다 한 번: 자리가 모자라면 아직 안 나온 얼굴부터(탐색 칸과 같은 규칙). 지금 단원에 그 얼굴이 없으면 그대로
+      const narrowed = restrictMissing(state, candidates(ctx, state));
+      if (narrowed.length && missingFaces(state, narrowed).length) {
+        const faces = new Set(narrowed.map((y) => y.face));
+        const only = list.filter((y) => faces.has(y.face));
+        if (only.length < list.length) return only.sort(byScore)[0] ?? null;
+      }
       return list.sort(byScore)[0] ?? null;
     }
     case 'fix': {
@@ -314,8 +335,10 @@ function easyPick(ctx, state) {
     const x = cand(ctx, state, key);
     if (x) list.push(x);
   }
-  list.sort((a, b) => (a.repeat - b.repeat) || b.ps - a.ps || a.key.localeCompare(b.key));
-  return list[0] ?? null;
+  // 쉬운 문항도 빈 면 규칙을 지킨다(자리가 모자랄 때 아직 안 나온 얼굴부터)
+  const pool = restrictMissing(state, list);
+  pool.sort((a, b) => (a.repeat - b.repeat) || b.ps - a.ps || a.key.localeCompare(b.key));
+  return pool[0] ?? null;
 }
 
 /** 이 틀이 지금 "있음"인 버릇의 덫이면 그 비계 단계(그 꼴이 비계를 그릴 수 있을 때만) */
@@ -351,11 +374,72 @@ function build(ctx, state, c, slot, rng, id) {
   return item;
 }
 
+/**
+ * 강의의 지금 단계 문항(강의가 없거나 끝났으면 null). 낼 수 없는 단계는 건너뛴다.
+ * 문항에는 lessonStep(단계 이름)과 lessonOrigin을 붙인다. 화면이 그리는 꼴: lesson-explain, lesson-choose, lesson-wrap, example.
+ * 건너뛰기는 state.lesson.i를 바로 고친다: nextItem을 부르는 쪽(화면, 시험)이 들고 있는 판 상태는 answer·defer가 만든 복사본이고,
+ * 건너뛴 단계는 다시 낼 일이 없어 같은 판 상태로 다시 불러도 결과가 같다.
+ */
+function lessonItem(ctx, state, rng, id) {
+  const L = state.lesson;
+  while (L && lessonStep(L)) {
+    const step = lessonStep(L);
+    const tag = { lessonStep: step, lessonOrigin: L.origin, lessonKey: L.key };
+    const showOf = (gen, view, more = {}) => {
+      const item = makeItem(gen, rng, id);
+      return Object.assign(item, { piece: L.piece, face: L.face, habits: [], scaffold: 0, pred: null, kind: 'show', view, slot: LESSON_SLOT, step, ...tag, ...more });
+    };
+    if (step === 'explain') return showOf(L.gen, 'lesson-explain', { lessonTags: [...L.tags] });
+    if (step === 'choose') return showOf(L.gen, 'lesson-choose');
+    if (step === 'wrap') return showOf(L.gen, 'lesson-wrap', { lessonDown: L.down });
+    if (step === 'show') return showOf(L.gen, 'example');
+    let x = null;
+    if (step === 'open') {
+      const g = genFor(ctx, state, L.key);
+      if (g) x = { key: L.key, piece: L.piece, face: L.face, gen: g.gen };
+    } else if (step === 'pair' || step === 'pair2') {
+      x = { key: L.key, piece: L.piece, face: L.face, gen: L.gen };
+    } else if (step === 'check') {
+      if (L.other) x = { key: L.key, piece: L.piece, face: L.face, gen: L.other };
+      else if (L.otherBank && ctx.bank?.byId?.[L.otherBank]) x = { key: L.key, piece: L.piece, face: L.face, gen: 'bank', bank: ctx.bank.byId[L.otherBank] };
+    } else if (step === 'break') {
+      // 숨 고르기: 다른 조각의 가장 맞힐 법한 문항(온 세기). 강의한 면을 바로 다시 묻지 않게 사이를 둔다
+      const list = [];
+      for (const key of askableKeys(ctx)) {
+        if (splitKey(key).piece === L.piece) continue;
+        const y = cand(ctx, state, key);
+        if (y) list.push(y);
+      }
+      list.sort((a, b) => a.repeat - b.repeat || b.ps - a.ps || a.key.localeCompare(b.key));
+      x = list[0] ?? null;
+    }
+    if (x) {
+      if (x.ps == null) {
+        const eta = x.gen === 'bank' ? x.bank.eta : GENS[x.gen].eta;
+        x.ps = predicted(state.cells[x.key].p, eta, FACE_BETA[x.face]);
+      }
+      const item = build(ctx, state, x, step === 'break' ? 'break' : LESSON_SLOT, rng, id);
+      return Object.assign(item, tag, step === 'break' ? {} : { step });
+    }
+    L.i += 1;
+  }
+  return null;
+}
+
 /** 다음 문항. 없으면 null(판이 끝남) */
 export function nextItem(ctx, state) {
-  if (state.n >= total(state)) return null;
   const rng = createRng(seedFrom(state.seed, state.n));
   const id = `${state.seed}-${state.n}`;
+  // 강의 중이면 강의의 다음 단계(판 길이에 밀리지 않는다)
+  const li = lessonItem(ctx, state, rng, id);
+  if (li) return li;
+  if (state.study) return null; // 공부하기 판은 강의가 끝나면 끝
+  if (state.n >= total(state)) return null;
+  // 한 번 틀린 칸은 다른 꼴로 한 번 더 잰다(설계 1.2절 M2·M3)
+  if (state.probe) {
+    const x = cand(ctx, state, state.probe.key);
+    if (x) return Object.assign(build(ctx, state, x, 'probe', rng, id), { probe: true });
+  }
   if (state.n === 0 && state.warm) {
     const item = makeItem('pairsum', rng, id);
     return Object.assign(item, { piece: null, face: null, habits: [], scaffold: 0, slot: 'warm', pred: null });
@@ -391,6 +475,11 @@ function after(state, item) {
   }
   if (item.slot) state.served[item.slot] = (state.served[item.slot] ?? 0) + 1;
   if (item.slot === 'fix' && state.fix) state.fix.i += 1;
+  if (item.lessonStep && state.lesson) {
+    state.lesson.i += 1;
+    state.extra = (state.extra ?? 0) + 1;
+  }
+  if (item.probe) state.extra = (state.extra ?? 0) + 1; // 다시 재기는 정규 자리를 차지하지 않는다
   if (item.up) state.served.up = (state.served.up ?? 0) + 1;
   const k = SLOTS.indexOf(item.slot);
   if (k > state.stage) state.stage = k;
@@ -401,6 +490,7 @@ function extra(item) {
   return {
     ...(item.gen === 'bank' ? { bank: item.bank, depth: item.depth, eta: item.eta } : {}),
     ...(item.step ? { step: item.step } : {}),
+    ...(item.lessonStep ? { lessonStep: item.lessonStep, lessonOrigin: item.lessonOrigin, lessonKey: item.lessonKey ?? null } : {}),
   };
 }
 
@@ -420,7 +510,7 @@ export function answer(ctx, state, item, response, meta = {}) {
   after(s, item);
   if (item.piece) {
     const key = cellKey(item.piece, item.face);
-    const lesson = item.slot === 'fix';
+    const lesson = item.slot === 'fix' || (item.slot === LESSON_SLOT && WEAK_STEPS.has(item.lessonStep));
     const ekey = item.gen === 'bank' ? `bank:${item.bank}` : JSON.stringify([item.gen, item.params ?? null]);
     applyAnswer(ctx, s.cells, {
       gen: item.gen, correct, weak, day: s.today, key: ekey, piece: item.piece, face: item.face, eta: item.eta, bank: item.bank, slot: item.slot,
@@ -436,6 +526,52 @@ export function answer(ctx, state, item, response, meta = {}) {
     }
   }
   s.wrongStreak = item.slot === 'warm' ? 0 : correct ? 0 : s.wrongStreak + 1;
+  if (item.lessonStep && item.slot === LESSON_SLOT) afterLessonAnswer(s.lesson, item.lessonStep, correct, tags);
+  teachOrProbe(ctx, s, item, correct, tags, meta, item.piece ? state.cells[cellKey(item.piece, item.face)]?.p : null);
+  return s;
+}
+
+/**
+ * 재기 → 가르치기(설계 1.2절). 강의 밖의 오답만 본다. 버릇 덫, 찍기처럼 빠른 오답은 가르치지 않는다.
+ * - 처음 틀린 칸: 다른 꼴로 한 번 더 잰다(probe, 한 판에 LESSON.maxProbes번까지)
+ * - 다시 잰 칸도 틀림: 그 자리에서 강의를 연다(한 판에 하나)
+ */
+function teachOrProbe(ctx, s, item, correct, tags, meta, prevP) {
+  const wasProbe = item.slot === 'probe';
+  if (wasProbe) s.probe = null;
+  if (correct || !item.piece || ['lesson', 'fix', 'trap', 'break', 'warm'].includes(item.slot)) return;
+  if (isFastWrong(s.log.slice(0, -1), meta.ms)) return;
+  const key = cellKey(item.piece, item.face);
+  if (!canTeach(ctx, key) || s.lesson) return;
+  if (wasProbe) {
+    if (!lessonBlocked(s)) openLesson(ctx, s, key, 'auto', { gen: item.gen, tags });
+    return;
+  }
+  if (!s.probe && s.probes < LESSON.maxProbes && (prevP ?? 0) >= LESSON.probeMinP) {
+    s.probe = { key, gen: item.gen };
+    s.probes += 1;
+  }
+}
+
+function openLesson(ctx, s, key, origin, mistake) {
+  const L = planLesson(ctx, { today: s.today, bankSeen: s.bankSeen }, key, origin, mistake);
+  if (!L) return;
+  s.lesson = L;
+  s.lessonUsed = true;
+  s.probe = null;
+  if (!s.study) {
+    // 강의가 정규 자리 몇 개를 대신한다. 남은 자리 안에서만 빼고, 덫 칸과 강의 뒤 한 자리는 남긴다
+    const room = total(s) - s.n - trapReserve(s) - 1;
+    s.extra = (s.extra ?? 0) - Math.max(0, Math.min(LESSON.seats, room));
+  }
+}
+
+/** 공부하기에서 여는 확인을 맞힌 뒤 아이가 골랐다: 설명도 들을지(true) 바로 짝 문제로 갈지(false) */
+export function lessonChoose(ctx, state, item, wantExplain, meta = {}) {
+  const s = structuredClone(state);
+  s.log.push({ kind: 'choice', i: state.n, id: item.id, gen: item.gen, params: item.params, piece: item.piece ?? null, face: item.face ?? null, slot: item.slot ?? null, choice: wantExplain ? 'explain' : 'skip', ...extra(item), ...meta });
+  after(s, item);
+  if (s.lesson) applyChoice(s.lesson, wantExplain);
   return s;
 }
 
@@ -465,6 +601,9 @@ export function defer(ctx, state, item, reason = null, meta = {}) {
   if (item.piece) {
     const key = cellKey(item.piece, item.face);
     s.deferred = [...s.deferred.filter((x) => x.key !== key), { key, at: state.n, gen: item.gen, reason }];
+    if (item.slot === 'probe') s.probe = null;
+    // "어떻게 시작할지 모르겠어요"는 가르쳐 달라는 말로 듣는다(설계 1.2절 M→T (나)). 강의 안의 미루기는 강의를 이어 간다
+    if (reason === 'start' && !item.lessonStep && !['trap', 'fix'].includes(item.slot) && canTeach(ctx, key) && !s.lesson && !lessonBlocked(s)) openLesson(ctx, s, key, 'stuck', { gen: item.gen, tags: [] });
   }
   return s;
 }

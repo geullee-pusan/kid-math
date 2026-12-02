@@ -9,7 +9,7 @@
     "build": "vite build && node scripts/finish-build.mjs",
     "preview": "vite preview --port 4179 --strictPort",
     "tablet": "vite preview --port 4179 --strictPort --host",
-    "test": "node --test tests/core.test.js tests/map-app.test.js tests/bank.test.js tests/gens-new.test.js tests/josa.test.js tests/send.test.js tests/areas.test.js"
+    "test": "node --test tests/core.test.js tests/map-app.test.js tests/bank.test.js tests/gens-new.test.js tests/josa.test.js tests/send.test.js tests/areas.test.js tests/lesson.test.js"
   },
   "engines": {
     "node": ">=22.12.0"

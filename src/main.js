@@ -16,11 +16,14 @@ import { withBank } from './core/bank.js';
 import { createRng } from './core/rng.js';
 import { makeContext } from './core/mapdata.js';
 import { buildState, dayOf, touchedProbs } from './core/state.js';
-import { answer, createSession, defer, nextItem, seen, summary } from './core/session.js';
+import { answer, createSession, defer, lessonChoose, nextItem, seen, summary } from './core/session.js';
+import { studyOptions } from './core/lesson.js';
+import { lessonPic } from './ui/lesson-pics.js';
 import { drawKidMap, faceChips } from './ui/kidmap.js';
 import { drawAreaTable, drawOctagon, octagonLegend } from './ui/octagon.js';
 import { computeAreas, makeAreaSpec } from './core/areas.js';
 import areasData from './content/areas.json';
+import lessonsData from './content/lessons.json';
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
@@ -34,7 +37,7 @@ import { bankBoard, bankSpoken, bankText } from './ui/bank-board.js';
 import { loadSync } from './ui/sync.js';
 
 const $ = (id) => document.getElementById(id);
-const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
+const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData, lessons: lessonsData });
 const areaSpec = makeAreaSpec(areasData);
 
 // ---- 문제은행(비공개 저장소에서 읽어 이 기기에 담아 둔 것). 없으면 문제은행 없이 그대로 돈다 ----
@@ -108,7 +111,8 @@ function home() {
 }
 
 let starting = false;
-async function start() {
+/** 학습하기(앱이 고른 판). study: 공부하기에서 아이가 고른 강의 칸('조각|얼굴') */
+async function start(study = null) {
   if (starting) return;
   starting = true;
   talk.home.hush();
@@ -116,7 +120,8 @@ async function start() {
   await Promise.race([bankLoaded, new Promise((r) => setTimeout(r, 1500))]);
   runCtx = fullCtx();
   // 지난 판들의 기록 전체(와 문제집 첫 풀이)에서 지금 상태를 다시 계산하고, 그 상태로 오늘의 판을 짠다
-  session = createSession(runCtx, Math.floor(Math.random() * 1e9), buildState(loadSessions(), runCtx, today()));
+  session = createSession(runCtx, Math.floor(Math.random() * 1e9), buildState(loadSessions(), runCtx, today()), study ? { study } : {});
+  lessonSaid = null;
   startedAt = new Date().toISOString();
   said.why = false;
   said.hard = false;
@@ -130,6 +135,7 @@ function present(el, { later = true, doneText = T.play.done } = {}) {
   answered = false;
   $('board').replaceChildren(el);
   $('done').textContent = doneText;
+  $('done').hidden = false;
   $('done').disabled = !board.ready();
   $('later').hidden = !later;
   $('later').disabled = false;
@@ -177,6 +183,146 @@ function showExample(it) {
   reveal(T.play.example.lead);
 }
 
+// ---- 강의(학습하기·공부하기). 설계 docs/학습하기_공부하기_설계.md 2절 ----
+let lessonSaid = null; // 이 판에서 강의 시작 말을 한 강의(한 번만)
+
+/** 강의 중이면 문항 위에 "공부하는 중 · 조각 이름 · 면" */
+function lessonTag(it) {
+  const tag = $('lesson-tag');
+  const on = !!it.lessonKey && it.slot !== 'break';
+  tag.hidden = !on;
+  if (on) tag.textContent = `${T.lesson.tag} · ${ctx.pieces[it.piece]?.name ?? ''} · ${T.faces[it.face] ?? ''}`;
+}
+
+/** 강의 안의 문항 앞의 말 */
+function lessonLead(it) {
+  if (!it.lessonStep) return '';
+  let start = '';
+  if (lessonSaid !== it.lessonKey) {
+    lessonSaid = it.lessonKey;
+    if (it.lessonOrigin === 'auto') start = T.lesson.startAuto;
+    if (it.lessonOrigin === 'stuck') start = T.lesson.startStuck;
+  }
+  const by = { open: it.face === '낯선 꼴' ? T.lesson.tryFirst : T.lesson.openLead, pair: T.lesson.pairLead, pair2: T.lesson.pair2Lead, check: T.lesson.checkLead, break: T.lesson.breakLead };
+  return [start, by[it.lessonStep] ?? ''].filter(Boolean).join(' ');
+}
+
+/** 그림 설명: 장면을 하나씩 쌓아 보인다(앞 장면을 남긴다). 다시 듣기, 설명 건너뛰기 */
+function showExplain(it) {
+  const L = runCtx.lessons?.[it.lessonKey];
+  const scenes = [...(L?.explain ?? [])];
+  const first = (it.lessonTags ?? []).map((t) => L?.fromMistake?.[t]).find(Boolean);
+  if (first) scenes.unshift({ say: first });
+  const title = document.createElement('span');
+  title.className = 'example-title';
+  title.textContent = L?.title ?? '';
+  $('prompt').replaceChildren(title);
+  const box = document.createElement('div');
+  box.className = 'board example lesson-explain';
+  const list = document.createElement('ol');
+  list.className = 'lesson-scenes';
+  const row = document.createElement('div');
+  row.className = 'lesson-buttons';
+  const mk = (text, cls) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn big ${cls}`;
+    b.textContent = text;
+    return b;
+  };
+  const again = mk(T.lesson.explainAgain, 'lesson-again');
+  const next = mk(T.lesson.explainNext, 'example-next');
+  const skip = mk(T.lesson.explainSkip, 'lesson-skip');
+  row.append(again, next, skip);
+  box.append(list, row);
+  let k = 0;
+  let skipped = false;
+  let lastSay = '';
+  const lead = lessonLead({ ...it, lessonStep: 'explain' });
+  const reveal = (pre = '') => {
+    if (k >= scenes.length) return;
+    const sc = scenes[k];
+    const li = document.createElement('li');
+    li.className = 'lesson-scene';
+    const p = document.createElement('p');
+    p.append(render(sc.say));
+    li.append(p);
+    const pic = lessonPic(sc.pic);
+    if (pic) li.append(pic);
+    list.append(li);
+    lastSay = spoken(sc.say);
+    talk.play.say([pre, lastSay].filter(Boolean).join(' '));
+    k += 1;
+    if (k >= scenes.length) {
+      next.hidden = true;
+      skip.hidden = true;
+      changed();
+    }
+    li.scrollIntoView?.({ block: 'nearest' });
+  };
+  next.addEventListener('click', () => reveal());
+  again.addEventListener('click', () => lastSay && talk.play.say(lastSay));
+  skip.addEventListener('click', () => {
+    skipped = true;
+    k = scenes.length;
+    next.hidden = true;
+    skip.hidden = true;
+    talk.play.hush();
+    changed();
+  });
+  board = { el: box, ready: () => k >= scenes.length, response: () => null, edits: 0, meta: () => ({ skipped }) };
+  present(box, { later: false, doneText: T.lesson.explainDone });
+  reveal(lead);
+}
+
+/** 공부하기에서 여는 확인을 맞혔다: 바로 짝 문제 / 설명도 */
+function showChoose(it) {
+  $('prompt').replaceChildren(document.createTextNode(T.lesson.chooseAsk));
+  const box = document.createElement('div');
+  box.className = 'board lesson-choose';
+  const pick = (wantExplain) => {
+    if (answered) return;
+    answered = true;
+    session = lessonChoose(runCtx, session, it, wantExplain, { ms: Math.round(performance.now() - shownAt) });
+    persist();
+    setTimeout(step, 200);
+  };
+  for (const [text, want] of [[T.lesson.chooseSkip, false], [T.lesson.chooseExplain, true]]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn big ${want ? '' : 'primary'}`;
+    b.textContent = text;
+    b.addEventListener('click', () => pick(want));
+    box.append(b);
+  }
+  board = { el: box, ready: () => false, response: () => null, edits: 0 };
+  present(box, { later: false });
+  $('done').hidden = true;
+  talk.play.say(T.lesson.chooseAsk);
+}
+
+/** 한 줄 정리. 지도는 아직 칠하지 않는다(다른 날 혼자 풀면 칠해진다) */
+function showWrap(it) {
+  const L = runCtx.lessons?.[it.lessonKey];
+  const title = document.createElement('span');
+  title.className = 'example-title';
+  title.textContent = T.lesson.wrapTitle;
+  $('prompt').replaceChildren(title);
+  const box = document.createElement('div');
+  box.className = 'board lesson-wrap';
+  const idea = document.createElement('p');
+  idea.className = 'lesson-idea';
+  idea.append(render(L?.idea ?? ''));
+  const after = document.createElement('p');
+  after.className = 'lesson-after';
+  after.textContent = it.lessonDown ? T.lesson.wrapDown : T.lesson.wrapLater;
+  if (L?.idea) box.append(idea);
+  box.append(after);
+  board = { el: box, ready: () => true, response: () => null, edits: 0 };
+  present(box, { later: false, doneText: T.lesson.wrapDone });
+  talk.play.say([L?.idea ? spoken(L.idea) : '', after.textContent].filter(Boolean).join(' '));
+}
+
 /** 문제은행 문항: 책의 글과 그림, 답 칸. 출처(책·쪽)는 아이 화면에 보이지 않는다 */
 function showBank(it) {
   const q = runCtx.bank?.byId?.[it.bank];
@@ -210,16 +356,24 @@ function showBank(it) {
 function step() {
   item = nextItem(runCtx, session);
   if (!item) return finish();
-  if (item.kind === 'show') return showExample(item);
+  lessonTag(item);
+  if (item.kind === 'show') {
+    if (item.view === 'lesson-explain') return showExplain(item);
+    if (item.view === 'lesson-choose') return showChoose(item);
+    if (item.view === 'lesson-wrap') return showWrap(item);
+    return showExample(item);
+  }
   if (item.gen === 'bank') return showBank(item);
   const G = T.gens[item.gen];
   $('prompt').replaceChildren(render(G.prompt, item.params));
   board = makeBoard(item);
   present(board.el, { later: item.slot !== 'warm' }); // 몸풀기 퍼즐에는 "나중에"가 없다
 
-  let lead = '';
+  let lead = lessonLead(item);
   const hard = item.up || (item.piece && ctx.pieces[item.piece].sem > ctx.progress.courseIdx); // 교과 진도선 위
-  if (item.slot === 'warm') lead = T.play.warm;
+  if (lead) {
+    // 강의 안의 문항은 강의의 말로 시작한다
+  } else if (item.slot === 'warm') lead = T.play.warm;
   else if (item.face === '까닭' && !said.why) {
     lead = T.play.whyFirst;
     said.why = true;
@@ -356,7 +510,7 @@ function submit() {
   const meta = { ms: Math.round(performance.now() - shownAt), edits: board.edits };
   if (item.kind === 'show') {
     // 예제를 다 봤다: 답이 아니다
-    session = seen(runCtx, session, item, meta);
+    session = seen(runCtx, session, item, { ...meta, ...(board.meta?.() ?? {}) });
     persist();
     setTimeout(step, 300);
     return;
@@ -364,8 +518,11 @@ function submit() {
   session = answer(runCtx, session, item, board.response(), meta);
   persist();
   const lines = T.play.after;
-  talk.play.say(lines[session.n % lines.length]);
-  setTimeout(step, 700);
+  const last = session.log.at(-1);
+  // 강의 안의 짝·확인 문항과 공부하기의 여는 확인에는 맞음·틀림을 짧게 알린다(가르치는 중이라. 재는 문항에는 알리지 않는다)
+  const teach = item.lessonStep && ['open', 'pair', 'pair2', 'check'].includes(item.lessonStep) && (item.lessonStep !== 'open' || item.lessonOrigin === 'kid');
+  talk.play.say(teach ? (last.correct ? T.lesson.right : T.lesson.wrong) : lines[session.n % lines.length]);
+  setTimeout(step, teach ? 1200 : 700);
 }
 
 function later() {
@@ -460,9 +617,48 @@ async function openProgress() {
   const c = fullCtx();
   const st = buildState(loadSessions(), c, today());
   const res = computeAreas(c, areaSpec, st, { kid: true });
-  drawOctagon($('octagon'), res, c.progress);
+  const pickBand = (area, sem) => openStudy(c, st, res, area, sem);
+  drawOctagon($('octagon'), res, c.progress, { onPick: pickBand });
   $('octagon-legend').replaceChildren(octagonLegend(T.progress));
-  drawAreaTable($('area-table'), res, T.progress);
+  drawAreaTable($('area-table'), res, T.progress, { onPick: pickBand });
+  $('study-box').hidden = true;
+}
+
+/** 공부하기: 칸(분야 × 학기)의 강의 목록. 약한 곳을 먼저 권하지만 아이가 고른다(설계 5절 1번) */
+function openStudy(c, st, res, area, sem) {
+  const band = res.bands[`${area}|${sem}`];
+  const list = studyOptions(c, st, band);
+  const a = res.areas.find((x) => x.id === area);
+  $('study-title').textContent = `${a?.name ?? ''} 초${band?.semName ?? ''} · ${T.lesson.studyTitle}`;
+  const box = $('study-list');
+  box.replaceChildren();
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.textContent = T.lesson.studyNone;
+    box.append(p);
+  }
+  for (const x of list) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn study-item${x.recommended ? ' recommended' : ''}`;
+    const name = document.createElement('span');
+    name.className = 'study-name';
+    name.textContent = `${x.name} · ${T.faces[x.face]}`;
+    b.append(name);
+    if (x.recommended) {
+      const tag = document.createElement('span');
+      tag.className = 'study-tag';
+      tag.textContent = T.lesson.studyRecommended;
+      b.append(tag);
+    }
+    b.addEventListener('click', () => {
+      $('study-box').hidden = true;
+      start(x.key);
+    });
+    box.append(b);
+  }
+  $('study-box').hidden = false;
+  $('study-box').scrollIntoView?.({ block: 'nearest' });
 }
 
 /** 칸을 누르면 이름과 네 면의 상태만(숫자·확률 없음) */
@@ -512,7 +708,8 @@ for (const id of ['sound', 'sound-play']) {
 }
 setMuted(!prefs.sound);
 setVoicePreference(prefs.voice ?? null); // 부모용 화면에서 고른 목소리(없으면 저절로)
-$('start').addEventListener('click', start);
+$('start').addEventListener('click', () => start());
+$('study-close').addEventListener('click', () => ($('study-box').hidden = true));
 $('done').addEventListener('click', submit);
 $('later').addEventListener('click', later);
 $('defer-skip').addEventListener('click', () => deferWith(null));

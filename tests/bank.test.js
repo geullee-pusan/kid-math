@@ -395,7 +395,8 @@ test('덫 칸 (e): 문제은행이 붙어 사다리·보완 꾸러미가 자리�
       const trap = states[k].state.trap;
       assert.ok(trap);
       assert.ok(rec.log.some((x) => (x.habits ?? []).includes(trap.habit)), `${seed}/${k}`);
-      assert.ok(rec.log.filter((x) => x.slot !== 'warm').length <= RULES.maxItems);
+      // 정규 자리만 센다(다시 재기·강의 단계는 판 길이에 더해진다)
+      assert.ok(rec.log.filter((x) => x.slot !== 'warm' && !x.lessonStep && x.slot !== 'probe').length <= RULES.maxItems);
     });
   }
 });

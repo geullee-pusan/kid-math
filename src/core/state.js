@@ -131,7 +131,9 @@ export function applyAnswer(ctx, cells, e) {
     c.right += 1;
     // 잇단 틀림 뒤의 "쉬운 문항"은 가장 맞힐 법한 칸을 골라 쉬어 가는 자리라, 그 맞음은 "다른 날 다시 확인"으로 치지 않는다
     // (5단계: 보완 꾸러미와 덫 칸이 자리를 잡자 찍는 학생이 쉬운 문항 + 다음 날 다시 확인의 운으로 튼튼이 되는 일이 늘었다)
-    if (e.slot !== 'easy') c.rightDays = uniqPush(c.rightDays, e.day);
+    // 강의 안의 숨 고르기(slot 'break')도 가장 맞힐 법한 칸을 고른 것이라 같다. 다시 재기(slot 'probe')는 틀린 직후 같은 칸을 바로 묻는 것이라
+    // 날을 두고 하는 확인이 아니다(학습하기 구현에서 찍는 학생 시험으로 찾음: 우연히 맞힌 다시 재기가 튼튼을 만들었다)
+    if (!['easy', 'break', 'probe'].includes(e.slot)) c.rightDays = uniqPush(c.rightDays, e.day);
     if (c.streakDay !== e.day) {
       c.streak += 1;
       c.streakDay = e.day;
@@ -211,7 +213,7 @@ export function pieceStatus(ctx, cells, piece, kid = true) {
  * - 화면 결함 시절의 카드 문항은 뺀다(session.js의 옛 startProbs 규칙을 그대로 옮겼다).
  * - 지도에 붙지 않은 틀(몸풀기 pairsum 등)은 뺀다.
  * - 문제은행 문항(gen 'bank')은 문제은행이 읽혀 있으면 그것으로 조각·얼굴을 붙이고 다시 채점한다. 없으면 기록에 적힌 조각·얼굴과 채점을 쓴다.
- * - 보완 판(slot 'fix')의 답은 수업 직후라 약하게(BANK.lessonWeight) 센다. 예제 보기(kind 'show')는 답이 아니다.
+ * - 보완 판(slot 'fix')과 강의 안의 짝·확인 문항(slot 'lesson')의 답은 수업 직후라 약하게(BANK.lessonWeight) 센다. 예제 보기·강의 장면(kind 'show')은 답이 아니다.
  * 돌려주는 것: answers(답), defers(나중에), shows(예제 보기). 모두 판 차례 번호 si가 붙는다.
  */
 export function collectEntries(sessions, ctx) {
@@ -249,7 +251,8 @@ export function collectEntries(sessions, ctx) {
       const correct = g ? !!g.correct : !!e.correct;
       const weak = g ? !!g.weak : !!e.weak;
       const tags = g ? g.tags ?? [] : e.tags ?? [];
-      const lesson = e.slot === 'fix';
+      // 보완 판과 강의 안의 짝·확인 문항은 수업 직후라 약하게 센다(여는 확인·숨 고르기는 온 세기)
+      const lesson = e.slot === 'fix' || (e.slot === 'lesson' && ['pair', 'pair2', 'check'].includes(e.lessonStep));
       delete base.item;
       answers.push({ ...base, correct, weak, tags, pred: e.pred ?? null, ...(lesson ? { lesson: true, w: BANK.lessonWeight } : {}) });
     }

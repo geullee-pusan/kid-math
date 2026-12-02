@@ -279,7 +279,7 @@ test('"나중에": 틀린 증거로 치지 않고, 다른 문항이 지난 뒤 �
   const it = nextItem(ctx, s);
   const k = cellKey(it.piece, it.face);
   const before = s.cells[k].p;
-  s = defer(ctx, s, it, 'start');
+  s = defer(ctx, s, it, 'effort'); // "어떻게 시작할지 모르겠어요"(start)는 강의를 연다(lesson.test.js)
   assert.equal(s.cells[k].p, before);
   assert.equal(s.cells[k].n, 0);
   assert.ok(!candidates(ctx, s).some((c) => c.key === k), '바로 다시 묻지 않는다');
@@ -304,8 +304,10 @@ test('"나중에": 틀린 증거로 치지 않고, 다른 문항이 지난 뒤 �
   assert.equal(first.piece, 'fa-mixed-sub');
 });
 
-test('잇달아 두 번 틀리면 다음은 가장 맞힐 법한 문항이다', () => {
+test('잇달아 두 번 틀리면 다음은 가장 맞힐 법한 문항이다(이미 강의를 한 판)', () => {
   let s = createSession(ctx, 21, buildState([], ctx, DAY0));
+  s.lessonUsed = true; // 강의를 이미 연 판: 다시 재기 뒤 강의 대신 쉬운 문항으로 숨을 고른다
+  s.probes = 99;
   s = answer(ctx, s, nextItem(ctx, s), rightAnswer(nextItem(ctx, s)));
   for (let k = 0; k < 2; k++) {
     const it = nextItem(ctx, s);
@@ -510,7 +512,8 @@ test('가상 학생: 물은 칸의 판정이 실제와 대체로 맞고, 판의 
         total += 1;
         if (c.p > 0.5 === knows({ piece, face })) hit += 1;
       }
-      for (const x of sessions.flatMap((r) => r.log)) if (x.kind === 'answer' && x.piece) {
+      // 판의 정답률은 재는 문항만 본다(강의 안의 짝·확인 문항은 가르치는 중의 답이다)
+      for (const x of sessions.flatMap((r) => r.log)) if (x.kind === 'answer' && x.piece && x.slot !== 'lesson') {
         shown += 1;
         if (x.correct) rightN += 1;
       }

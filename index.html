@@ -46,6 +46,12 @@
         <h2 class="area-title" data-t="progress.tableTitle"></h2>
         <p class="map-line small" data-t="progress.tableLine"></p>
         <div id="area-table"></div>
+        <div id="study-box" class="study-box panel" hidden role="dialog" aria-modal="false">
+          <h2 id="study-title"></h2>
+          <p class="map-line small" data-t="lesson.studyLine"></p>
+          <div id="study-list" class="study-list"></div>
+          <button id="study-close" class="btn" type="button" data-t="lesson.studyClose"></button>
+        </div>
       </main>
     </section>
 
@@ -85,6 +91,7 @@
       </div>
       <main class="play-main">
         <section class="panel task">
+          <p id="lesson-tag" class="lesson-tag" hidden></p>
           <p id="prompt" class="prompt"></p>
           <div id="board"></div>
           <div id="defer-box" class="defer-box" hidden>
