@@ -3,7 +3,8 @@
 //
 // 판의 차례(칸): 다시 확인 → 미뤘던 것(다른 꼴로) → 보완 꾸러미(4.5절) → 지금 단원(교과 진도선 학기)의 빈 면
 //   → 심화 사다리(문제은행, 깊이 2 → 3 → 4) → 탐색 → 버릇 덫
-//   칸마다 후보가 없으면 다음 칸으로 넘긴다. 버릇 덫 칸은 자리를 늘 하나 잡아 둔다(판 길이에 밀려 빠지지 않게).
+//   칸마다 후보가 없으면 다음 칸으로 넘긴다. 보완 꾸러미 다음의 "아래 칸"(root)은 강의를 접었거나 보완이 필요한 칸의
+//   선수 조각을 잰다: 엄격한 선수 → 확정된 받침 선 → 보류된 받침 선(줄기 사이 선 포함) 차례(설계 학습하기 1.2절 T → 아래 칸). 버릇 덫 칸은 자리를 늘 하나 잡아 둔다(판 길이에 밀려 빠지지 않게).
 // 보완 꾸러미(설계 4.5절, 전략 16.6절): ① 예제 보기(그 틀의 "왜 그런지"를 한 줄씩, 문항 없이) → ② 같은 틀의 짝 문항
 //   → ③ 같은 조각·얼굴의 다른 틀 문항(없으면 같은 조각·얼굴의 문제은행 문항). 답은 수업 직후라 약하게 센다.
 // 심화 사다리: 교과 진도선과 그 아래 학기의 조각 가운데 "거의" 이상인 조각에 문제은행 문항을, 아이가 맞힌 깊이의 다음으로.
@@ -32,7 +33,7 @@ import { createRng, seedFrom } from './rng.js';
 export const RULES = {
   maxItems: 11, // 몸풀기를 빼고 한 판에 내는 문항 수(설계 2.5절 10~12)
   minItems: 10, // 이만큼 낸 뒤에는 같은 틀을 되풀이할 칸밖에 없으면 판을 끝낸다(같은 꼴 되풀이 막기)
-  quota: { review: 2, return: 2, fix: 3, course: 4, ladder: 3, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
+  quota: { review: 2, return: 2, fix: 3, root: 2, course: 4, ladder: 3, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
   band: [0.6, 0.85], // 예상 정답률 띠(17.2절 흥미 규칙)
   maxPerPiece: 2, // 한 판에서 같은 조각을 묻는 최대 횟수(미룬 것은 세지 않는다)
   easyAfterWrong: 2, // 잇달아 이만큼 틀리면 다음은 가장 맞힐 법한 문항
@@ -41,7 +42,7 @@ export const RULES = {
   lineBonus: 0.03, // 학교 진도선과 교과 진도선 사이(그 위 두 학기까지)의 근거 없는 칸을 먼저(설계 3.3절)
   upPerSession: 1, // 위쪽도 본다(16.4절): 탐색의 첫 문항은 선수 조각을 이미 보인 위 칸(교과 진도선 위)의 근거 없는 얼굴
 };
-export const SLOTS = ['review', 'return', 'fix', 'course', 'ladder', 'explore', 'trap'];
+export const SLOTS = ['review', 'return', 'fix', 'root', 'course', 'ladder', 'explore', 'trap'];
 
 /**
  * start: state.js buildState()의 결과. ctx: mapdata.js makeContext()의 결과.
@@ -62,6 +63,7 @@ export function createSession(ctx, seed, start, opts = {}) {
     habits: structuredClone(habits),
     trap: start ? pickTrapHabit(habits, ctx, today) : null,
     fix: study ? null : planFix(ctx, start),
+    rootNeeds: study ? [] : structuredClone(start?.rootNeeds ?? []), // 아래 칸을 잴 칸(state.js rootNeedsOf)
     study: !!study, // 공부하기(아이가 고른 강의만 하는 판)
     lesson: study, // 지금 하는 강의(없으면 null)
     lessonUsed: !!study, // 이 판에서 강의를 이미 열었는가(한 판에 하나)
@@ -247,6 +249,13 @@ function pick(ctx, state, slot) {
       }
       return list.sort(byScore)[0] ?? null;
     }
+    case 'root': {
+      for (const need of state.rootNeeds ?? []) {
+        const x = rootPick(ctx, state, need);
+        if (x) return x;
+      }
+      return null;
+    }
     case 'fix': {
       const f = state.fix;
       if (!f || f.i >= f.steps.length) return null;
@@ -313,6 +322,46 @@ function pick(ctx, state, slot) {
 }
 
 /** 교과 진도선 위의 근거 없는 칸인데, 엄격한 선수 조각마다 어느 면이든 "거의" 이상을 보였다(선수가 없으면 아니다) */
+/**
+ * 아래 칸 하나(없으면 null). need의 선수 조각 가운데 아직 "거의"가 아니고, need.since 뒤로 답한 적이 없는 칸.
+ * 차례: 이 판에서 아직 안 잰 조각 → 엄격한 선수(0) → 확정된 받침 선(1) → 보류된 받침 선(2). 같으면 need와 같은 얼굴, 근거 없는 칸, 확률이 낮은 칸 먼저.
+ * 앱 틀이 없는 조각(도형·측정 등)은 문제은행 문항으로 잰다(낼 수 있을 때만).
+ */
+function rootPick(ctx, state, need) {
+  const { piece, face } = splitKey(need.key);
+  const tierOf = {};
+  for (const id of ctx.strictPre[piece] ?? []) tierOf[id] = 0;
+  for (const l of ctx.supportPre[piece] ?? []) tierOf[l.from] = Math.min(tierOf[l.from] ?? 9, l.held ? 2 : 1);
+  const open = (key) => {
+    const c = state.cells[key];
+    return !['near', 'strong'].includes(faceStatus(c)) && (c.n === 0 || !c.last || c.last < need.since || !need.since);
+  };
+  const list = [];
+  for (const [id, tier] of Object.entries(tierOf)) {
+    // 이 판에서 이미 잰 조각은 뒤로: 아래 칸 두 자리를 서로 다른 선수 조각에 쓴다
+    const rank = (k, f) => ({ asked: (state.askedPiece[id] ?? 0) > 0 ? 1 : 0, tier, same: f === face ? 0 : 1, fresh: state.cells[k].n === 0 ? 0 : 1 });
+    let found = false;
+    for (const f of FACES) {
+      const k = cellKey(id, f);
+      if (!ctx.cellGens[k] || !open(k)) continue;
+      const x = cand(ctx, state, k);
+      if (!x) continue;
+      list.push({ ...x, ...rank(k, f), rootOf: need.key });
+      found = true;
+    }
+    if (found || !ctx.bank || !pieceFree(state, id)) continue;
+    const it = (ctx.bank.byPiece[id] ?? [])
+      .filter((b) => onMap(ctx, b) && !state.usedBank.includes(b.id) && canServe(b, state.today, state.bankSeen[b.id]) && open(cellKey(id, b.face)))
+      .sort((a, b) => (a.face === face ? 0 : 1) - (b.face === face ? 0 : 1) || a.depth - b.depth || a.id.localeCompare(b.id))[0];
+    if (!it) continue;
+    const k = cellKey(id, it.face);
+    const c = state.cells[k];
+    list.push({ key: k, piece: id, face: it.face, gen: 'bank', bank: it, p: c.p, ps: predicted(c.p, it.eta, FACE_BETA[it.face]), ...rank(k, it.face), rootOf: need.key });
+  }
+  list.sort((a, b) => a.asked - b.asked || a.tier - b.tier || a.same - b.same || a.fresh - b.fresh || a.p - b.p || a.key.localeCompare(b.key));
+  return list[0] ?? null;
+}
+
 function isUpFrontier(ctx, state, x) {
   const sem = ctx.pieces[x.piece].sem;
   if (sem == null || sem <= ctx.progress.courseIdx || state.cells[x.key].n > 0) return false;
@@ -355,7 +404,7 @@ function build(ctx, state, c, slot, rng, id) {
     // 문제은행 문항: 기록에는 id만 남긴다(문항 글은 비공개 저장소에만 있다)
     const it = c.bank;
     const placed = onMap(ctx, it);
-    return Object.assign(bankItem(it, id), { piece: placed ? it.piece : null, face: placed ? it.face : null, habits: [...it.habits], scaffold: 0, slot, pred, ...(c.step ? { step: c.step } : {}) });
+    return Object.assign(bankItem(it, id), { piece: placed ? it.piece : null, face: placed ? it.face : null, habits: [...it.habits], scaffold: 0, slot, pred, ...(c.step ? { step: c.step } : {}), ...(c.rootOf ? { rootOf: c.rootOf } : {}) });
   }
   const item = makeItem(c.gen, rng, id);
   const where = ctx.genCell[c.gen] ?? { piece: null, face: null, habits: [] };
@@ -365,6 +414,7 @@ function build(ctx, state, c, slot, rng, id) {
   item.scaffold = slot === 'trap' && SCAFFOLD_VIEWS.has(item.view) ? c.scaffold ?? 0 : scaffoldFor(ctx, state, c.gen);
   item.slot = slot;
   if (c.up) item.up = true;
+  if (c.rootOf) item.rootOf = c.rootOf;
   if (c.step) item.step = c.step;
   if (c.show) {
     // 예제 보기: 답하지 않는 화면. 그 틀의 "왜 그런지"를 한 줄씩 보인다
@@ -490,6 +540,7 @@ function extra(item) {
   return {
     ...(item.gen === 'bank' ? { bank: item.bank, depth: item.depth, eta: item.eta } : {}),
     ...(item.step ? { step: item.step } : {}),
+    ...(item.rootOf ? { rootOf: item.rootOf } : {}),
     ...(item.lessonStep ? { lessonStep: item.lessonStep, lessonOrigin: item.lessonOrigin, lessonKey: item.lessonKey ?? null } : {}),
   };
 }

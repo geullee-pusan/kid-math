@@ -32,8 +32,16 @@ export function makeContext({ map, habits, progress, lessons = null }) {
   // 엄격한 선(보류 아님)만 번지기에 쓴다. 보류 선(held)은 두 판단이 엇갈린 선이다.
   const strictPre = {};
   const strictPost = {};
+  // 받침 선(줄기 안·줄기 사이, 두 판단이 엇갈려 받침으로 둔 보류 선 포함)은 번지기에 쓰지 않는다.
+  // 보완 뒤 아래 칸 재기(session.js의 root 칸)가 엄격한 선수 다음 차례로 쓴다. held: 보류 선
+  const supportPre = {};
   for (const l of map.links) {
-    if (l.kind !== 'strict' || l.held || !pieces[l.from] || !pieces[l.to]) continue;
+    if (!pieces[l.from] || !pieces[l.to]) continue;
+    if (l.kind === 'support') {
+      (supportPre[l.to] ??= []).push({ from: l.from, held: !!l.held });
+      continue;
+    }
+    if (l.kind !== 'strict' || l.held) continue;
     (strictPre[l.to] ??= []).push(l.from);
     (strictPost[l.from] ??= []).push(l.to);
   }
@@ -67,6 +75,7 @@ export function makeContext({ map, habits, progress, lessons = null }) {
     lanes: map.lanes,
     strictPre,
     strictPost,
+    supportPre,
     genCell,
     cellGens,
     habits: habitList,

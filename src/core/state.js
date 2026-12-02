@@ -228,7 +228,7 @@ export function collectEntries(sessions, ctx) {
       if (!e || typeof e.gen !== 'string') continue;
       const base = e.gen === 'bank' ? bankBase(ctx, e) : genBase(ctx, e, s);
       if (!base) continue;
-      Object.assign(base, { day, seed: s.seed, si, slot: e.slot ?? null, scaffold: Number(e.scaffold) || 0 });
+      Object.assign(base, { day, seed: s.seed, si, slot: e.slot ?? null, scaffold: Number(e.scaffold) || 0, lessonStep: e.lessonStep ?? null });
       if (e.kind === 'defer') {
         defers.push({ ...base, reason: e.reason ?? null, at: answers.length });
         continue;
@@ -340,6 +340,39 @@ function fixNeedsOf(ctx, cells, merged, shows) {
   return out.sort((a, b) => (a.reason === b.reason ? 0 : a.reason === 'deeper' ? -1 : 1) || Math.abs(a.sem - ci) - Math.abs(b.sem - ci) || a.key.localeCompare(b.key));
 }
 
+/** 접은 강의(짝 문항 둘을 다 틀림)가 아래 칸 재기를 부르는 날 수 */
+export const ROOT_DAYS = 21;
+
+/**
+ * 아래 칸을 재야 하는 칸(설계 학습하기 1.2절 "T → 아래 칸", 2026-12-02).
+ *   - 강의를 접은 칸: 강의 안의 둘째 짝 문항(pair2)을 틀림. 그 뒤 ROOT_DAYS일 안이고 아직 "거의"가 아닐 때
+ *   - 보완 꾸러미가 필요한 칸(fixNeeds)
+ * since: 그 칸을 마지막으로 틀린 날. 이 날 뒤에 답한 아래 칸은 다시 재지 않는다(session.js root 칸).
+ * 차례: 접은 강의(최근 것부터) → 보완 꾸러미 차례.
+ */
+function rootNeedsOf(ctx, cells, answers, fixNeeds, today) {
+  const lastWrongDay = {};
+  const downs = {};
+  for (const e of answers) {
+    if (!e.piece || e.correct) continue;
+    const k = cellKey(e.piece, e.face);
+    if (!lastWrongDay[k] || lastWrongDay[k] < e.day) lastWrongDay[k] = e.day;
+    if (e.slot === 'lesson' && e.lessonStep === 'pair2') downs[k] = e.day;
+  }
+  const settled = (k) => ['near', 'strong'].includes(faceStatus(cells[k]));
+  const out = Object.entries(downs)
+    .filter(([k, day]) => !settled(k) && daysApart(day, today) <= ROOT_DAYS)
+    .sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0]))
+    .map(([key, day]) => ({ key, since: lastWrongDay[key] ?? day, reason: 'down' }));
+  for (const f of fixNeeds) if (!out.some((x) => x.key === f.key)) out.push({ key: f.key, since: lastWrongDay[f.key] ?? '', reason: f.reason });
+  return out;
+}
+
+/** 두 날짜('YYYY-MM-DD') 사이의 날 수 */
+function daysApart(a, b) {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+}
+
 /**
  * 지금 상태 전체. 판을 짤 때와 화면이 쓴다.
  * today: 'YYYY-MM-DD'(한국 날짜). 다시 확인 날이 지났는지 볼 때 쓴다.
@@ -381,6 +414,7 @@ export function buildState(sessions, ctx, today) {
     if (!later) pending[k] = { key: k, gen: d.gen, day: d.day, reason: d.reason };
   }
   const hasRecords = (sessions ?? []).some((s) => (s?.log?.length ?? 0) > 0);
+  const fixNeeds = fixNeedsOf(ctx, cells, merged, shows);
   return {
     today,
     cells,
@@ -392,7 +426,8 @@ export function buildState(sessions, ctx, today) {
     book: book.length, // 넣은 문제집 첫 풀이 수
     bankSeen,
     ladder,
-    fixNeeds: fixNeedsOf(ctx, cells, merged, shows),
+    fixNeeds,
+    rootNeeds: rootNeedsOf(ctx, cells, answers, fixNeeds, today),
   };
 }
 
