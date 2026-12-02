@@ -148,31 +148,40 @@ export function shape(sp) {
 }
 
 /**
- * 각도기 위에 놓인 각. { angle, left } 꼭짓점이 각도기 중심, 한 변이 0° 선 위(left면 왼쪽).
+ * 각도기 몸(중심이 (0,0), 0° 선이 x축, 위쪽 반원). 화면 좌표(y가 아래)로 그린다. 판(protractor-board.js)도 쓴다.
  * 바깥 눈금은 왼쪽이 0°, 안쪽 눈금은 오른쪽이 0°다(흔한 각도기 꼴). 눈금은 5°마다, 이름은 10°마다
  */
+export function protractorBody(R = 150) {
+  const g = s('g', { class: 'pr' });
+  g.append(s('path', { d: `M ${-R} 0 A ${R} ${R} 0 0 1 ${R} 0 Z`, class: 'pr-body' }));
+  const pt = (deg, r) => [r * Math.cos((deg * Math.PI) / 180), -r * Math.sin((deg * Math.PI) / 180)];
+  for (let d = 0; d <= 180; d += 5) {
+    const big = d % 10 === 0;
+    const [x1, y1] = pt(d, R);
+    const [x2, y2] = pt(d, R - (big ? 14 : 8));
+    g.append(s('line', { x1, y1, x2, y2, class: 'pr-tick' }));
+    if (big) {
+      const [ox, oy] = pt(d, R - 26);
+      g.append(s('text', { x: ox, y: oy + 4, class: 'pr-outer', 'text-anchor': 'middle' }, String(180 - d)));
+      const [ix, iy] = pt(d, R - 46);
+      g.append(s('text', { x: ix, y: iy + 4, class: 'pr-inner', 'text-anchor': 'middle' }, String(d)));
+    }
+  }
+  g.append(s('line', { x1: -R, y1: 0, x2: R, y2: 0, class: 'pr-base' }));
+  g.append(s('circle', { cx: 0, cy: 0, r: 3, class: 'pr-center' }));
+  return g;
+}
+
+/** 각도기 위에 놓인 각. { angle, left } 꼭짓점이 각도기 중심, 한 변이 0° 선 위(left면 왼쪽) */
 export function protractor(sp) {
   const R = 150;
   const cx = R + 24;
   const cy = R + 24;
   const svg = s('svg', { viewBox: `0 0 ${2 * R + 48} ${R + 56}`, class: 'fig fig-protractor', role: 'img' });
-  svg.append(s('path', { d: `M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy} Z`, class: 'pr-body' }));
+  const body = protractorBody(R);
+  body.setAttribute('transform', `translate(${cx} ${cy})`);
+  svg.append(body);
   const pt = (deg, r) => [cx + r * Math.cos((deg * Math.PI) / 180), cy - r * Math.sin((deg * Math.PI) / 180)];
-  for (let d = 0; d <= 180; d += 5) {
-    const big = d % 10 === 0;
-    const [x1, y1] = pt(d, R);
-    const [x2, y2] = pt(d, R - (big ? 14 : 8));
-    svg.append(s('line', { x1, y1, x2, y2, class: 'pr-tick' }));
-    if (big) {
-      const [ox, oy] = pt(d, R - 26); // 바깥 눈금: 왼쪽이 0
-      svg.append(s('text', { x: ox, y: oy + 4, class: 'pr-outer', 'text-anchor': 'middle' }, String(180 - d)));
-      const [ix, iy] = pt(d, R - 46); // 안쪽 눈금: 오른쪽이 0
-      svg.append(s('text', { x: ix, y: iy + 4, class: 'pr-inner', 'text-anchor': 'middle' }, String(d)));
-    }
-  }
-  svg.append(s('line', { x1: cx - R, y1: cy, x2: cx + R, y2: cy, class: 'pr-base' }));
-  svg.append(s('circle', { cx, cy, r: 3, class: 'pr-center' }));
-  // 각의 두 변: 0° 선 위의 변과 angle만큼 벌어진 변
   const base = sp.left ? 180 : 0;
   const other = sp.left ? 180 - sp.angle : sp.angle;
   const [bx, by] = pt(base, R + 18);

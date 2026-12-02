@@ -18,7 +18,7 @@ const T = JSON.parse(readFileSync(new URL('../src/content/explore.json', import.
 const MAP = JSON.parse(readFileSync(new URL('../src/content/map.json', import.meta.url), 'utf8'));
 
 test('도형 틀은 GENS에 있고, 화면 글과 지도 대응이 다 있다', () => {
-  assert.equal(NAMES.length, 26);
+  assert.equal(NAMES.length, 27);
   for (const g of NAMES) {
     assert.ok(GENS[g], g);
     assert.equal(GENS[g].unit, null);
@@ -130,4 +130,24 @@ test('삼각형의 종류·각의 합·사각형 이름이 그림과 맞다', ()
   });
   each('protractor-read', (p) => assert.ok(p.a % 5 === 0 && p.a !== 90 && p.a > 0 && p.a < 180));
   each('regular-angle', (p) => assert.ok(Number.isInteger(p.x)));
+});
+
+test('끌어 대는 각도기: 각이 판 안에 들어가고, 맞춤 오차를 바르게 재며, 맞추지 않고 틀리면 표시', async () => {
+  const { BOARD, rotError } = await import('../src/ui/protractor-board.js');
+  each('protractor-measure', (p) => {
+    for (const d of [p.r0, p.r0 + p.a]) {
+      const x = p.vx + BOARD.arm * Math.cos((d * Math.PI) / 180);
+      const y = p.vy - BOARD.arm * Math.sin((d * Math.PI) / 180);
+      assert.ok(x > 0 && x < BOARD.W && y > 0 && y < BOARD.H, '변이 판 밖으로 나간다');
+    }
+    assert.equal(p.a % 5, 0);
+    // 0° 선을 어느 변에 맞추든, 양쪽 끝 어느 쪽이든 오차 0
+    for (const rot of [p.r0, p.r0 + 180, p.r0 + p.a, p.r0 + p.a + 180]) assert.equal(rotError(rot, [p.r0, p.r0 + p.a]), 0);
+    assert.equal(rotError(p.r0 + 7, [p.r0, p.r0 + p.a]) <= 7, true);
+    // 맞췄는데 다른 눈금: wrong-scale만. 맞추지 않고 틀림: ruler-zero-point
+    assert.deepEqual(grade('protractor-measure', p, { x: 180 - p.a, center: 0, rotErr: 1 }).tags, ['protractor-wrong-scale']);
+    assert.deepEqual(grade('protractor-measure', p, { x: p.a + 5, center: 60, rotErr: 0 }).tags, ['ruler-zero-point']);
+    // 맞추지 않았어도 바른 수를 적으면 맞음(어림이나 다른 방법으로 잴 수도 있다)
+    assert.equal(grade('protractor-measure', p, { x: p.a, center: 80, rotErr: 30 }).correct, true);
+  });
 });

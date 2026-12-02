@@ -7077,6 +7077,10 @@
   "why-angle-arm": {
    "piece": "ma-compare",
    "face": "까닭"
+  },
+  "protractor-measure": {
+   "piece": "ma-protractor",
+   "face": "절차"
   }
  }
 }

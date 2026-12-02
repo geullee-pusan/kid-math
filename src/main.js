@@ -26,6 +26,7 @@ import areasData from './content/areas.json';
 import lessonsData from './content/lessons.json';
 import * as B from './ui/boards.js';
 import * as CB from './ui/chart-boards.js';
+import * as PB from './ui/protractor-board.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
 import { flush } from './ui/send.js';
@@ -501,6 +502,15 @@ function makeBoard(it) {
       const d = it.view === 'bardraw' ? CB.barDraw(spec, changed) : it.view === 'lineplot' ? CB.linePlot(spec, changed) : CB.pictoMake(spec, T.boards.picto, changed);
       wrap.append(figStack(p.given), d.el);
       return { el: wrap, response: d.response, ready: d.ready, get edits() { return d.edits; } };
+    }
+    case 'protmeasure': {
+      // 끌어 대는 각도기(도형 줄기): 위에 각과 각도기, 아래에 읽은 수 칸
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const pb = PB.protractorBoard(p, T.boards.protractor, changed);
+      const n = B.numberin({ unit: '°' }, T.boards.numSlot, changed);
+      wrap.append(pb.el, n.el);
+      return { el: wrap, response: () => ({ ...n.response(), ...pb.response() }), ready: n.ready, focus: n.focus, get edits() { return pb.edits + n.edits; } };
     }
     case 'figmulti': {
       // 그림을 보고 글 보기를 모두 고르기(도형 줄기: 사각형에 붙일 수 있는 이름 모두)

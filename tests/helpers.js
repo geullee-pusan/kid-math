@@ -389,6 +389,8 @@ export function randomAnswer(item, rng) {
       return { choice: pickIdx(p.options.length) };
     case 'figmulti':
       return { picked: subset(p.options.length) };
+    case 'protmeasure':
+      return { x: anyInt(1, 179), center: anyInt(0, 200), rotErr: anyInt(0, 90) };
     case 'bardraw':
     case 'lineplot':
       return { vals: (p.cats ?? p.xs).map(() => anyInt(1, p.max / p.step) * p.step) };

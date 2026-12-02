@@ -384,6 +384,20 @@ a.btn {
 .pr-inner { font-size: 10px; fill: #1864ab; }
 .pr-center { fill: #7c6400; }
 .pr-arm { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+/* 끌어 대는 각도기(src/ui/protractor-board.js) */
+.prot-board { max-width: 620px; width: 100%; margin: 0 auto; }
+.prot-svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.prot-tool .pr-body { fill: rgba(255, 249, 219, 0.82); }
+.prot-body { cursor: move; }
+.prot-handle { cursor: grab; }
+.prot-handle-stem { stroke: #b08900; stroke-width: 2; }
+.prot-handle-knob { fill: #fcc419; stroke: #b08900; stroke-width: 2; }
+.prot-handle-icon { font-size: 16px; fill: #5c4a00; pointer-events: none; }
+.prot-vertex { fill: var(--ink); pointer-events: none; }
+.prot-arm { pointer-events: none; stroke-width: 2.5; }
+.prot-tools { display: flex; gap: 8px; justify-content: center; margin-top: 6px; flex-wrap: wrap; }
+.prot-btn { min-height: 40px; padding: 4px 12px; }
+.prot-board .hint { font-size: 15px; color: var(--muted); text-align: center; margin: 4px 0 0; }
 /* 그래프 그리기 판(src/ui/chart-boards.js) */
 .chart-board { max-width: 460px; width: 100%; margin: 0 auto; }
 .chart-board .chart-draw { max-width: none; width: 100%; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }

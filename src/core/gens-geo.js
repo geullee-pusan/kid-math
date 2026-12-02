@@ -87,6 +87,9 @@ function quadFig(rng, kind) {
 // 2022 교과서 정의: 사다리꼴은 평행한 변이 한 쌍이라도 있는 사각형(평행사변형도 사다리꼴이다)
 const QUAD_NAMES = { square: ['trapezoid', 'pgram', 'rhombus', 'rect', 'square'], rect: ['trapezoid', 'pgram', 'rect'], rhombus: ['trapezoid', 'pgram', 'rhombus'], pgram: ['trapezoid', 'pgram'], trapezoid: ['trapezoid'] };
 
+/** 각도기를 맞췄다고 보는 한계(판이 12px·3° 안에서 붙여 주므로 그보다 넉넉히) */
+export const PROT_ALIGN = { px: 15, deg: 5 };
+
 const numGrade = (want, traps) => (p, r) => {
   const got = r?.x;
   const correct = got === want(p);
@@ -651,6 +654,46 @@ export const GEO_GENS = {
     right: (p) => ({ answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') }),
     wrongs: (p) => [{ r: { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('angle-size-by-arm-length') }, tags: ['angle-size-by-arm-length'] }],
     grade: (p, r) => gradeTwoTier(p, r, { right: 'wrong', wrongTags: { right: 'angle-size-by-arm-length' } }),
+  },
+
+  // ---- 끌어 대는 각도기로 재기(src/ui/protractor-board.js): 중심을 꼭짓점에, 0° 선을 한 변에 맞추고 읽는다 ----
+  // 응답 { x(읽은 수), center(중심과 꼭짓점 사이 px), rotErr(0° 선과 변 사이 °) }. 맞추지 않고 읽어 틀리면 ruler-zero-point
+  'protractor-measure': {
+    unit: null,
+    view: 'protmeasure',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      let a;
+      do a = randInt(rng, 4, 32) * 5;
+      while (Math.abs(a - 90) < 10);
+      for (;;) {
+        const r0 = randInt(rng, 0, 71) * 5;
+        const vx = randInt(rng, 200, 400);
+        const vy = randInt(rng, 170, 300);
+        const ok = [r0, r0 + a].every((d) => {
+          const x = vx + 175 * Math.cos(rad(d));
+          const y = vy - 175 * Math.sin(rad(d));
+          return x > 20 && x < 580 && y > 20 && y < 420;
+        });
+        if (ok) return { a, r0, vx, vy, x: a, unitName: '°' };
+      }
+    },
+    right: (p) => ({ x: p.a, center: 0, rotErr: 0 }),
+    wrongs: (p) => [
+      { r: { x: 180 - p.a, center: 0, rotErr: 0 }, tags: ['protractor-wrong-scale'] },
+      { r: { x: p.a + 10, center: 40, rotErr: 20 }, tags: ['ruler-zero-point'] },
+    ],
+    grade(p, r) {
+      const got = r?.x;
+      const correct = got === p.a;
+      const tags = [];
+      if (!correct && got != null) {
+        if (got === 180 - p.a) tags.push('protractor-wrong-scale');
+        if ((r.center ?? 0) > PROT_ALIGN.px || (r.rotErr ?? 0) > PROT_ALIGN.deg) tags.push('ruler-zero-point');
+      }
+      return { correct, tags };
+    },
   },
 };
 
