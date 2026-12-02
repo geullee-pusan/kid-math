@@ -1,6 +1,7 @@
 // 탐색 판의 화면 꼴. 꼴마다 { el, response(), ready(), edits } 를 돌려준다.
 // 맞음·틀림은 화면에 보이지 않는다(전략 17.2절). 고친 횟수(edits)는 기록에만 쓴다.
 import { mixedEl, render } from './frac-html.js';
+import { CHART_KINDS } from './charts.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -571,6 +572,7 @@ export function pickMany(nodes, onChange, cls = 'choices pick-many') {
  * bar: 너비 parts, 긋지 않은 금 hide, span(여러 막대를 같은 눈금으로 그릴 때 전체 너비)
  */
 export function figure(spec) {
+  if (CHART_KINDS[spec.kind]) return CHART_KINDS[spec.kind](spec); // 자료·규칙 줄기의 그래프·표·배열(charts.js)
   const shade = new Set(spec.shade ?? []);
   if (spec.kind === 'grid') {
     const C = 36;

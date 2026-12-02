@@ -364,15 +364,18 @@ test('한 문항으로는 빈 칸이라고 정하지 않는다: 한 번 틀린 �
 });
 
 test('위 칸: 4학년까지 다 아는 아이는 둘째 판부터 위 칸(5학년)을 보고, 아래 칸을 훑은 뒤에는 위 칸에 오래 머문다', () => {
+  // 셋째 줄기(자료·규칙, 5-1 아래 조각 23개)가 들어온 뒤로 아래 칸을 훑는 데 판이 더 든다(2026-12-02: 여섯째 → 아홉째 판).
+  // 그 사이에도 판마다 위 칸을 하나쯤은 본다(upPerSession)
   const N = 10;
-  const per = Array(6).fill(0);
+  const D = 9;
+  const per = Array(D).fill(0);
   for (let seed = 1; seed <= N; seed++) {
-    const { sessions } = runDays(6, seed, knower((it) => ctx.pieces[it.piece].sem <= semIndex('4-2')));
+    const { sessions } = runDays(D, seed, knower((it) => ctx.pieces[it.piece].sem <= semIndex('4-2')));
     sessions.forEach((r, k) => (per[k] += r.log.filter((x) => x.piece && ctx.pieces[x.piece].sem >= semIndex('5-1')).length / N));
   }
   const mid = per.slice(1, 5).reduce((a, b) => a + b, 0) / 4;
   assert.ok(mid >= 1, `둘째~다섯째 판의 위 칸 문항 수 평균 ${mid}`);
-  assert.ok(per[5] >= 3, `여섯째 판의 위 칸 문항 수 평균 ${per[5]}`);
+  assert.ok(per[D - 1] >= 3, `아홉째 판의 위 칸 문항 수 평균 ${per[D - 1]}`);
 });
 
 // ---- 버릇(Q4) ----

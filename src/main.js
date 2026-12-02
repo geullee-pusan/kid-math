@@ -390,6 +390,14 @@ function changed() {
   $('done').disabled = answered || !board.ready();
 }
 
+/** 그림 여럿을 세로로 */
+function figStack(figs) {
+  const box = document.createElement('div');
+  box.className = 'fig-stack';
+  for (const f of [].concat(figs)) box.append(B.figure(f));
+  return box;
+}
+
 function makeBoard(it) {
   const p = it.params;
   const G = T.gens[it.gen];
@@ -449,6 +457,7 @@ function makeBoard(it) {
       const q1 = G.q1 ? render(G.q1, p) : T.boards.q1;
       const tt = B.twotier(q1, p.answers.map((k) => render(G.answers[k], p)), T.boards.q2, p.reasons.map((k) => render(G.reasons[k], p)), changed);
       if (p.fig) tt.el.prepend(B.figure(p.fig)); // 그림을 보고 친구 말을 판단하는 문항(equal-parts-friend)
+      if (p.figs) tt.el.prepend(figStack(p.figs)); // 그래프·배열을 보고 판단하는 문항(자료·규칙 줄기)
       return tt;
     }
     case 'cards':
@@ -472,8 +481,39 @@ function makeBoard(it) {
       );
     case 'pickmany':
       return B.pickMany(p.items.map((x) => mixedEl(x.w, x.n, x.d)), changed, 'choices four');
-    case 'figpick':
-      return B.figChoice(p.options.map((o) => o.fig), { multi: p.multi }, changed);
+    case 'figpick': {
+      const c = B.figChoice(p.options.map((o) => o.fig), { multi: p.multi }, changed);
+      if (!p.given) return c;
+      // 주어진 표를 보고 맞는 그래프 고르기(자료·규칙 줄기)
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      wrap.append(figStack(p.given), c.el);
+      return { el: wrap, response: c.response, ready: c.ready, get edits() { return c.edits; } };
+    }
+    case 'fignum': {
+      // 그래프·표·배열을 보고 수 하나 적기(자료·규칙 줄기)
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const n = B.numberin({ unit: p.unitName ?? G.unit }, T.boards.numSlot, changed);
+      wrap.append(figStack(p.figs), n.el);
+      return { el: wrap, response: n.response, ready: n.ready, focus: n.focus, get edits() { return n.edits; } };
+    }
+    case 'figtext': {
+      // 그래프·배열을 보고 글 보기 하나 고르기(자료·규칙 줄기). 보기 글은 explore.json의 options[키]
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const label = (o) => {
+        const txt = render(G.options[o.key], { ...p, ...o });
+        if (!o.fig) return txt;
+        const span = document.createElement('span');
+        span.className = 'opt-fig';
+        span.append(B.figure(o.fig), txt); // 모양 보기(repeat-pos): 그림과 이름
+        return span;
+      };
+      const c = B.choice(p.options.map(label), changed, 'choices');
+      wrap.append(figStack(p.figs), c.el);
+      return { el: wrap, response: c.response, ready: c.ready, get edits() { return c.edits; } };
+    }
     case 'barpick': {
       // 색칠한 막대(전체의 a/b)를 보고 전체 막대 고르기
       const wrap = document.createElement('div');

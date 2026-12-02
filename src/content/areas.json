@@ -1,5 +1,5 @@
 {
-  "_설명": "진도와 성취도 화면의 8개 분야와 학기별 단원. 단원 이름은 2015 개정 초등 교과서 단원 이름을 기준으로 적었다[판단]. 2022 개정 5~6학년 교과서 단원이 다르면 고친다. map: true인 단원은 지도 조각(map.json)이 그 단원을 맡으므로 따로 칸을 만들지 않는다(첫 줄기 분수·소수, 둘째 줄기 4학년까지의 도형·측정). lanes: 지도 갈래 → 분야. 공개 저장소에 들어가므로 교과 단원 이름만 적는다(책 이름·아이 기록을 넣지 않는다).",
+  "_설명": "진도와 성취도 화면의 8개 분야와 학기별 단원. 단원 이름은 2015 개정 초등 교과서 단원 이름을 기준으로 적었다[판단]. 2022 개정 5~6학년 교과서 단원이 다르면 고친다. map: true인 단원은 지도 조각(map.json)이 그 단원을 맡으므로 따로 칸을 만들지 않는다(첫 줄기 분수·소수, 둘째 줄기 4학년까지의 도형·측정, 셋째 줄기 4학년까지의 자료와 규칙). lanes: 지도 갈래 → 분야. 공개 저장소에 들어가므로 교과 단원 이름만 적는다(책 이름·아이 기록을 넣지 않는다).",
   "version": "0.1",
   "range": { "from": "3-1", "to": "6-2" },
   "areas": [
@@ -40,20 +40,20 @@
     { "sem": "3-2", "name": "원", "area": "plane", "map": true },
     { "sem": "3-2", "name": "분수", "area": "frac", "map": true },
     { "sem": "3-2", "name": "들이와 무게", "area": "measure", "map": true },
-    { "sem": "3-2", "name": "그림그래프", "area": "data" },
+    { "sem": "3-2", "name": "그림그래프", "area": "data", "map": true },
 
     { "sem": "4-1", "name": "큰 수", "area": "whole" },
     { "sem": "4-1", "name": "각도", "area": "measure", "map": true },
     { "sem": "4-1", "name": "곱셈과 나눗셈", "area": "whole" },
     { "sem": "4-1", "name": "평면도형의 이동", "area": "plane", "map": true },
-    { "sem": "4-1", "name": "막대그래프", "area": "data" },
-    { "sem": "4-1", "name": "규칙 찾기", "area": "relation" },
+    { "sem": "4-1", "name": "막대그래프", "area": "data", "map": true },
+    { "sem": "4-1", "name": "규칙 찾기", "area": "relation", "map": true },
 
     { "sem": "4-2", "name": "분수의 덧셈과 뺄셈", "area": "frac", "map": true },
     { "sem": "4-2", "name": "삼각형", "area": "plane", "map": true },
     { "sem": "4-2", "name": "소수의 덧셈과 뺄셈", "area": "dec", "map": true },
     { "sem": "4-2", "name": "사각형", "area": "plane", "map": true },
-    { "sem": "4-2", "name": "꺾은선그래프", "area": "data" },
+    { "sem": "4-2", "name": "꺾은선그래프", "area": "data", "map": true },
     { "sem": "4-2", "name": "다각형", "area": "plane", "map": true },
 
     { "sem": "5-1", "name": "자연수의 혼합 계산", "area": "whole" },

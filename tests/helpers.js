@@ -1,12 +1,14 @@
 // 시험용: 틀마다 맞는 답과 틀린 답을 만든다(가상 학생이 쓴다).
 import { add, frac, mixed, sub } from '../src/core/frac.js';
 import { decText } from '../src/core/gens-decimal.js';
+import { DATA_GENS } from '../src/core/gens-data.js';
 
 const asMixed = (v) => ({ w: Math.floor(v.n / v.d), n: v.n % v.d, d: v.d });
 const asImproper = (v) => ({ n: v.n, d: v.d });
 
 export function rightAnswer(item) {
   const p = item.params;
+  if (DATA_GENS[item.gen]) return DATA_GENS[item.gen].right(p); // 자료·규칙 줄기 틀은 맞는 답을 스스로 안다
   switch (item.gen) {
     case 'pairsum':
       return { a: p.a, b: p.b, c: p.c };
@@ -168,6 +170,7 @@ export function rightAnswer(item) {
 /** 흔한 틀린 생각 하나로 만든 답 */
 export function wrongAnswer(item) {
   const p = item.params;
+  if (DATA_GENS[item.gen]) return DATA_GENS[item.gen].wrongs(p)[0].r;
   const r = rightAnswer(item);
   switch (item.gen) {
     case 'pairsum':
@@ -371,7 +374,10 @@ export function randomAnswer(item, rng) {
       return { text: String(anyInt(1, 99) / 10) };
     case 'numberin':
     case 'numin':
+    case 'fignum':
       return { x: anyInt(1, 30) };
+    case 'figtext':
+      return { choice: pickIdx(p.options.length) };
     case 'fracpair':
       return { n1: anyInt(1, 9), d1: anyInt(2, 12), n2: anyInt(1, 9), d2: anyInt(2, 12) };
     default:
