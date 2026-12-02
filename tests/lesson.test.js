@@ -213,3 +213,27 @@ test('강의 데이터 점검: 지도에 있는 칸, 장면 수, 대사 길이, 
   const { planLesson } = await import('../src/core/lesson.js');
   for (const k of keys) assert.ok(planLesson(c2, null, k, 'auto').steps.includes('explain'), k);
 });
+
+test('강의 데이터 점검: 첫 말(fromMistake)의 틀린 생각은 그 칸의 문항 틀이 실제로 내는 표시다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const data = JSON.parse(readFileSync(new URL('../src/content/lessons.json', import.meta.url), 'utf8'));
+  const src = ['items.js', 'gens-decimal.js', 'gens-meaning.js', 'gens-habit.js'].map((f) => readFileSync(new URL(`../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
+  /** 틀 하나의 소스 덩어리: "  'gen': {"부터 다음 틀 머리까지 */
+  const block = (gen) => {
+    const head = `\n  '${gen}': {`;
+    const at = src.indexOf(head);
+    assert.ok(at >= 0, `틀 ${gen}의 소스를 못 찾음`);
+    const rest = src.slice(at + head.length);
+    const next = rest.search(/\n {2}'[a-z0-9-]+': \{/);
+    return next < 0 ? rest : rest.slice(0, next);
+  };
+  const COMMON = new Set(['right-answer-wrong-reason']); // 두 단 문항 채점(gradeTwoTier)이 늘 붙일 수 있는 표시
+  for (const [k, L] of Object.entries(data.lessons)) {
+    const text = ctx.cellGens[k].map(block).join('\n');
+    for (const tag of Object.keys(L.fromMistake ?? {})) {
+      const twoTier = /view: 'twotier'/.test(text);
+      assert.ok(text.includes(`'${tag}'`) || (twoTier && COMMON.has(tag)), `${k}: 틀린 생각 ${tag}를 내는 문항 틀이 이 칸에 없다`);
+    }
+    assert.ok(!/\[[fm]:/.test(L.title), `${k}: 제목에는 분수 표시를 쓰지 않는다(글자로 보인다)`);
+  }
+});
