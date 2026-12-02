@@ -7081,6 +7081,30 @@
   "protractor-measure": {
    "piece": "ma-protractor",
    "face": "절차"
+  },
+  "tri-kind-pick": {
+   "piece": "gt-acute-obtuse",
+   "face": "절차"
+  },
+  "iso-angle-text": {
+   "piece": "gt-iso-props",
+   "face": "절차"
+  },
+  "quad-name-props": {
+   "piece": "gq-relations",
+   "face": "절차"
+  },
+  "parallel-dist-value": {
+   "piece": "gq-parallel",
+   "face": "절차"
+  },
+  "pgram-side": {
+   "piece": "gq-parallelogram",
+   "face": "절차"
+  },
+  "tri-third-text": {
+   "piece": "ma-tri-sum",
+   "face": "절차"
   }
  }
 }

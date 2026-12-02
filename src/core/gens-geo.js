@@ -695,6 +695,149 @@ export const GEO_GENS = {
       return { correct, tags };
     },
   },
+
+  // ---- 둘째 틀(2026-12-03): 도형 강의의 "다른 꼴 확인"(docs/학습하기_공부하기_설계.md 2.1절)이 비던 칸 ----
+  // 각으로 분류: 수가 적히지 않은 삼각형 넷에서 둔각(예각)삼각형을 모두 고르기. 직각은 직각 표시로만
+  'tri-kind-pick': {
+    unit: null,
+    view: 'figpick',
+    eta: 0.06,
+    cards: [],
+    make(rng) {
+      const variant = rng() < 0.6 ? 'obtuse' : 'acute';
+      for (;;) {
+        const kinds = [0, 1, 2, 3].map(() => pickOne(rng, ['acute', 'right', 'obtuse']));
+        const n = kinds.filter((k) => k === variant).length;
+        if (n < 1 || n > 2 || !kinds.includes('right')) continue;
+        const options = kinds.map((k) => {
+          let ang;
+          do ang = triAngles(rng, k);
+          while ((k === 'obtuse' && Math.max(...ang) < 110) || (k === 'acute' && Math.max(...ang) > 75));
+          const pts = triPts(ang, pickOne(rng, [0, 40, 100, 160, 220, 290]));
+          return { key: k, ok: k === variant, fig: { kind: 'shape', pts, angles: ang.map((v, at) => (v === 90 ? { at, right: true } : null)).filter(Boolean) } };
+        });
+        return { variant, multi: true, options };
+      }
+    },
+    right: (p) => ({ picked: p.options.map((o, i) => (o.ok ? i : -1)).filter((i) => i >= 0) }),
+    wrongs: (p) => [{ r: { picked: [...p.options.map((o, i) => (o.ok ? i : -1)).filter((i) => i >= 0), p.options.findIndex((o) => o.key === 'right')] }, tags: ['angle-type-misread'] }],
+    grade(p, r) {
+      const picked = new Set(Array.isArray(r?.picked) ? r.picked : []);
+      const want = p.options.map((o, i) => (o.ok ? i : -1)).filter((i) => i >= 0);
+      const correct = picked.size === want.length && want.every((i) => picked.has(i));
+      const tags = [];
+      if (!correct && picked.size) {
+        for (const i of picked) {
+          const k = p.options[i]?.key;
+          if (k && k !== p.variant) tags.push(k === 'right' ? 'angle-type-misread' : 'two-condition-one-met');
+        }
+        if (want.some((i) => !picked.has(i))) tags.push('shape-orientation-prototype'); // 돌려 놓인 것을 놓침
+      }
+      return { correct, tags: [...new Set(tags)] };
+    },
+  },
+
+  // 이등변삼각형의 각: 그림 없이 글로
+  'iso-angle-text': {
+    unit: null,
+    view: 'numberin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const variant = rng() < 0.5 ? 'apex' : 'base';
+      const apex = randInt(rng, 10, 32) * 4 + (rng() < 0.5 ? 0 : 2);
+      const base = (180 - apex) / 2;
+      return { variant, apex, base, x: variant === 'apex' ? base : apex, unitName: '°' };
+    },
+    right: (p) => ({ x: p.x }),
+    wrongs: (p) => (p.variant === 'apex' ? [{ r: { x: 180 - p.apex }, tags: ['iso-halve-missed'] }] : [{ r: { x: 180 - p.base }, tags: ['iso-one-base'] }]),
+    grade: numGrade((p) => p.x, (p) => (p.variant === 'apex' ? [[180 - p.apex, 'iso-halve-missed'], [p.apex, 'iso-same-angle-misplaced']] : [[180 - p.base, 'iso-one-base'], [p.base, 'iso-same-angle-misplaced']])),
+  },
+
+  // 사각형의 뜻: 성질을 보고 그 뜻에 맞는 이름(뜻을 말하는 이름) 고르기
+  'quad-name-props': {
+    unit: null,
+    view: 'figtext',
+    eta: 0.25,
+    cards: [],
+    make(rng) {
+      const variant = pickOne(rng, ['trapezoid', 'pgram', 'rhombus', 'rect', 'square']);
+      const pool = ['trapezoid', 'pgram', 'rhombus', 'rect', 'square'].filter((k) => k !== variant);
+      const opts = shuffle(rng, [variant, ...shuffle(rng, pool).slice(0, 3)]);
+      // 고른 이름이 더 좁은 이름(그 성질을 가진 것 가운데 하나)이면 name-overreach, 더 넓은 이름이면 class-inclusion-rejected
+      const narrower = (k) => QUAD_NAMES[k].includes(variant) && k !== variant;
+      const options = opts.map((k) => ({ key: k, ok: k === variant, tag: narrower(k) ? 'name-overreach' : 'class-inclusion-rejected' }));
+      return { variant, figs: [], options };
+    },
+    right: (p) => ({ choice: p.options.findIndex((o) => o.ok) }),
+    wrongs: (p) => p.options.map((o, i) => ({ o, i })).filter(({ o }) => !o.ok).map(({ o, i }) => ({ r: { choice: i }, tags: [o.tag] })),
+    grade: pickGrade,
+  },
+
+  // 평행선 사이의 거리: 길이가 적힌 선분 셋 가운데 수선의 길이
+  'parallel-dist-value': {
+    unit: null,
+    view: 'fignum',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const d = randInt(rng, 3, 7);
+      const h = 2.8;
+      const xs = shuffle(rng, [1.2, 4.2, 7.2]);
+      const tilts = shuffle(rng, [0, 1.6, -1.9]);
+      const segs = [{ a: [-0.5, 0], b: [9.5, 0] }, { a: [-0.5, h], b: [9.5, h] }];
+      const lens = [];
+      tilts.forEach((tl, i) => {
+        const L = tl === 0 ? d : d + (Math.abs(tl) > 1.7 ? 2 : 1);
+        lens.push(L);
+        segs.push({ a: [xs[i], 0], b: [r2(xs[i] + tl), h], dash: true, text: `${L} cm`, off: 0.6 });
+      });
+      const perp = segs.findIndex((s, i) => i >= 2 && s.a[0] === s.b[0]);
+      const angles = [{ v: segs[perp].a, from: [segs[perp].a[0] + 1, 0], to: segs[perp].b, right: true }];
+      return { d, slants: lens.filter((l) => l !== d), x: d, unitName: 'cm', figs: [{ kind: 'shape', pts: [[0, 0]], path: false, segs, angles }] };
+    },
+    right: (p) => ({ x: p.d }),
+    wrongs: (p) => [{ r: { x: p.slants[0] }, tags: ['parallel-distance-slant'] }],
+    grade: numGrade((p) => p.d, (p) => p.slants.map((l) => [l, 'parallel-distance-slant'])),
+  },
+
+  // 평행사변형의 변: 둘레와 한 변으로 이웃한 변
+  'pgram-side': {
+    unit: null,
+    view: 'fignum',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const a = randInt(rng, 5, 14);
+      let b;
+      do b = randInt(rng, 3, 12);
+      while (b === a);
+      const P = 2 * (a + b);
+      const ang = randInt(rng, 11, 15) * 5;
+      const [c, s] = e(ang);
+      const k = 6 / Math.max(a, b);
+      const pts = [[0, 0], [a * k, 0], [a * k + b * k * c, b * k * s], [b * k * c, b * k * s]].map(([x, y]) => [r2(x), r2(y)]);
+      return { a, b, P, x: b, unitName: 'cm', figs: [{ kind: 'shape', pts, sides: [{ i: 0, j: 1, text: `${a} cm` }, { i: 1, j: 2, text: '?' }], par: [[0, 1, 1], [3, 2, 1], [1, 2, 2], [0, 3, 2]] }] };
+    },
+    right: (p) => ({ x: p.b }),
+    wrongs: (p) => [{ r: { x: p.P - 2 * p.a }, tags: ['perimeter-half-missed'] }],
+    grade: numGrade((p) => p.b, (p) => [[p.P - 2 * p.a, 'perimeter-half-missed'], [p.P - p.a, 'pgram-opposite-side-ignored']]),
+  },
+
+  // 삼각형 세 각의 합: 그림 없이 글로
+  'tri-third-text': {
+    unit: null,
+    view: 'numberin',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const ang = triAngles(rng, pickOne(rng, ['acute', 'obtuse', 'right']));
+      return { a: ang[0], b: ang[1], x: ang[2], unitName: '°' };
+    },
+    right: (p) => ({ x: p.x }),
+    wrongs: (p) => [{ r: { x: 360 - p.a - p.b }, tags: ['angle-sum-rule-misapplied'] }],
+    grade: numGrade((p) => p.x, (p) => [[360 - p.a - p.b, 'angle-sum-rule-misapplied'], [180 - p.a, 'subtract-one-only'], [180 - p.b, 'subtract-one-only']]),
+  },
 };
 
 export { triangle, quadFromAngles, regular, QUAD_NAMES };

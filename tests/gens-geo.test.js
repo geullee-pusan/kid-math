@@ -18,7 +18,7 @@ const T = JSON.parse(readFileSync(new URL('../src/content/explore.json', import.
 const MAP = JSON.parse(readFileSync(new URL('../src/content/map.json', import.meta.url), 'utf8'));
 
 test('도형 틀은 GENS에 있고, 화면 글과 지도 대응이 다 있다', () => {
-  assert.equal(NAMES.length, 27);
+  assert.equal(NAMES.length, 33);
   for (const g of NAMES) {
     assert.ok(GENS[g], g);
     assert.equal(GENS[g].unit, null);

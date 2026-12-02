@@ -217,7 +217,7 @@ test('강의 데이터 점검: 지도에 있는 칸, 장면 수, 대사 길이, 
 test('강의 데이터 점검: 첫 말(fromMistake)의 틀린 생각은 그 칸의 문항 틀이 실제로 내는 표시다', async () => {
   const { readFileSync } = await import('node:fs');
   const data = JSON.parse(readFileSync(new URL('../src/content/lessons.json', import.meta.url), 'utf8'));
-  const src = ['items.js', 'gens-decimal.js', 'gens-meaning.js', 'gens-habit.js', 'gens-check.js'].map((f) => readFileSync(new URL(`../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
+  const src = ['items.js', 'gens-decimal.js', 'gens-meaning.js', 'gens-habit.js', 'gens-check.js', 'gens-data.js', 'gens-geo.js'].map((f) => readFileSync(new URL(`../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
   /** 틀 하나의 소스 덩어리: "  'gen': {"부터 다음 틀 머리까지 */
   const block = (gen) => {
     const head = `\n  '${gen}': {`;
@@ -235,5 +235,19 @@ test('강의 데이터 점검: 첫 말(fromMistake)의 틀린 생각은 그 칸�
       assert.ok(text.includes(`'${tag}'`) || (twoTier && COMMON.has(tag)), `${k}: 틀린 생각 ${tag}를 내는 문항 틀이 이 칸에 없다`);
     }
     assert.ok(!/\[[fm]:/.test(L.title), `${k}: 제목에는 분수 표시를 쓰지 않는다(글자로 보인다)`);
+  }
+});
+
+test('강의가 있는 칸은 모두 "다른 꼴 확인" 단계를 가진다(같은 칸의 다른 틀)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const data = JSON.parse(readFileSync(new URL('../src/content/lessons.json', import.meta.url), 'utf8'));
+  const { makeContext } = await import('../src/core/mapdata.js');
+  const { MAP, HABITS, PROGRESS } = await import('./sim.js');
+  const { planLesson } = await import('../src/core/lesson.js');
+  const c2 = makeContext({ map: MAP, habits: HABITS, progress: PROGRESS, lessons: data });
+  for (const k of Object.keys(data.lessons)) {
+    const L = planLesson(c2, null, k, 'auto');
+    assert.ok(L.steps.includes('check'), `${k}: 다른 꼴 확인이 없다`);
+    assert.notEqual(L.other, L.gen, k);
   }
 });
