@@ -19,9 +19,9 @@ function h(tag, cls, text) {
 const rowH = (lines) => Math.max(12, Math.min(26, 300 / lines));
 
 /** y축(눈금선, 이름, 물결선)을 그리고 값 → y 함수를 돌려준다 */
-function yAxis(svg, { base = 0, max, step, labelEvery = 1, unit = '', left, width, top }) {
+export function yAxis(svg, { base = 0, max, step, labelEvery = 1, unit = '', left, width, top, H: fixedH = null }) {
   const lines = Math.round((max - base) / step);
-  const H = rowH(lines);
+  const H = fixedH ?? rowH(lines); // 그리기 판은 손가락으로 누르기 좋게 칸을 크게 잡는다(chart-boards.js)
   const wave = base > 0 ? 18 : 0; // 물결선 자리
   const bottom = top + lines * H;
   const y = (v) => bottom - ((v - base) / step) * H;

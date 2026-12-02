@@ -16,7 +16,7 @@ const grade = (gen, p, r) => gradeItem({ gen, params: p }, r);
 const T = JSON.parse(readFileSync(new URL('../src/content/explore.json', import.meta.url), 'utf8'));
 
 test('자료·규칙 틀은 GENS에 있고 unit이 없으며 화면 글이 다 있다', () => {
-  assert.equal(NAMES.length, 17);
+  assert.equal(NAMES.length, 20);
   for (const g of NAMES) {
     assert.ok(GENS[g], g);
     assert.equal(GENS[g].unit, null, g);
@@ -191,5 +191,31 @@ test('반복 규칙: 보기는 서로 다르고 맞는 것은 하나, 그 자리
     const seq = p.figs[0].seq;
     const unit = seq.slice(0, p.unitLen);
     assert.equal(p.options.find((o) => o.ok).key, unit[(p.n - 1) % p.unitLen]);
+  });
+});
+
+test('그리기: 표와 정답이 같고, 막대·점은 눈금선 위, 그림은 큰 그림을 가장 많이 쓴 꼴이다', () => {
+  for (const g of ['bar-draw', 'line-plot']) {
+    each(g, (p) => {
+      assert.deepEqual(p.given[0].rows[0].slice(1), p.vals, '표와 정답');
+      for (const v of p.vals) {
+        assert.equal(v % p.step, 0, '눈금선 위');
+        assert.ok(v > 0 && v <= p.max);
+      }
+      assert.equal(p.max % (p.step * p.labelEvery), 0, '맨 위 눈금에 이름');
+      assert.ok(p.step > 1, '한 칸이 1이면 덫이 없다');
+      // 하나만 틀리게 그리면 틀림, 표시는 없다
+      const one = [...p.vals];
+      one[0] = one[0] + p.step <= p.max ? one[0] + p.step : one[0] - p.step;
+      assert.deepEqual(grade(g, p, { vals: one }), { correct: false, tags: [] });
+      assert.equal(grade(g, p, { vals: p.vals.map(() => null) }).correct, false, '덜 그림');
+    });
+  }
+  each('picto-make', (p) => {
+    assert.deepEqual(p.given[0].rows[0].slice(1), p.vals);
+    p.counts.forEach(([b, sm], i) => {
+      assert.equal(b * p.big + sm * p.small, p.vals[i]);
+      assert.ok(sm * p.small < p.big, '작은 그림이 큰 그림 하나 몫보다 적다');
+    });
   });
 });

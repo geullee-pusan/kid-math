@@ -55,6 +55,21 @@ const numGrade = (want, traps) => (p, r) => {
   return { correct, tags };
 };
 
+/** 자료 표 하나(항목 이름 줄과 값 줄, 합계 없음) */
+const tableOf = (ds, cats, vals) => ({ kind: 'table', head: [ds.head, ...cats], rows: [[`${ds.row}(${ds.unit})`, ...vals]], rowHead: true });
+
+/** 그린 막대·점의 채점: 모두 맞아야 맞음. 한 칸을 1로 센 모양, 항목이 뒤바뀐 모양이면 표시 */
+function gradeDrawn(p, got) {
+  if (!Array.isArray(got) || got.length !== p.vals.length || got.some((v) => v == null)) return { correct: false, tags: [] };
+  const correct = got.every((v, i) => v === p.vals[i]);
+  const tags = [];
+  if (!correct) {
+    if (got.every((v, i) => v === Math.min(p.max, p.vals[i] * p.step))) tags.push('unit-scale-prototype');
+    else if ([...got].sort((a, b) => a - b).join() === [...p.vals].sort((a, b) => a - b).join()) tags.push('category-mismatch');
+  }
+  return { correct, tags };
+}
+
 const SHAPE_KEYS = ['circle', 'tri', 'square', 'diamond'];
 
 /** 자라는 배열의 꼴: n째 모양의 점 줄들과 개수 */
@@ -513,6 +528,94 @@ export const DATA_GENS = {
     grade(p, r) {
       const o = p.options[r?.choice];
       return { correct: !!o?.ok, tags: o && !o.ok ? [o.tag] : [] };
+    },
+  },
+
+  // ---- 그리기(2026-12-02): 표를 보고 아이가 막대를 끌어 올리고, 점을 찍고, 그림을 놓는다(src/ui/chart-boards.js) ----
+  // 막대그래프 그리기: 눈금 한 칸이 2나 5. 값만큼 칸을 세어 올리면(한 칸을 1로) 그 표시가 붙는다
+  'bar-draw': {
+    unit: null,
+    view: 'bardraw',
+    eta: 0.01,
+    cards: [],
+    make(rng) {
+      const ds = pickOne(rng, DATA_SETS);
+      const sc = pickOne(rng, SCALES.slice(0, 2)); // 2명씩, 5명씩
+      const cats = shuffle(rng, ds.cats).slice(0, 4);
+      const vals = distinctVals(rng, 4, sc.step, 2, sc.labelEvery * 2 + 2);
+      const max = topOf(vals, sc.step, sc.labelEvery);
+      return { cats, vals, max, step: sc.step, labelEvery: sc.labelEvery, unitName: ds.unit, title: ds.title, given: [tableOf(ds, cats, vals)] };
+    },
+    right: (p) => ({ vals: [...p.vals] }),
+    wrongs: (p) => [
+      { r: { vals: p.vals.map((v) => Math.min(p.max, v * p.step)) }, tags: ['unit-scale-prototype'] },
+      { r: { vals: [p.vals[1], p.vals[0], ...p.vals.slice(2)] }, tags: ['category-mismatch'] },
+    ],
+    grade: (p, r) => gradeDrawn(p, r?.vals),
+  },
+
+  // 꺾은선그래프 그리기: 시각별 기온을 점으로 찍고 잇는다
+  'line-plot': {
+    unit: null,
+    view: 'lineplot',
+    eta: 0.01,
+    cards: [],
+    make(rng) {
+      const step = 2;
+      const start = randInt(rng, 9, 11);
+      const xs = Array.from({ length: 5 }, (_, i) => `${((start + i - 1) % 12) + 1}시`);
+      const vals = [randInt(rng, 3, 8) * step];
+      for (let i = 1; i < 5; i++) {
+        let v;
+        do v = vals[i - 1] + pickOne(rng, [-2, -1, 1, 2, 3]) * step;
+        while (v <= 0 || v > 30);
+        vals.push(v);
+      }
+      if (new Set(vals).size < 3) vals[2] = vals[1] + step * (vals[1] + step <= 30 ? 1 : -1);
+      const max = Math.ceil((Math.max(...vals) + step) / 10) * 10;
+      return { xs, vals, max, step, labelEvery: 5, unitName: '도', title: '운동장의 기온', given: [{ kind: 'table', head: ['시각', ...xs], rows: [['기온(도)', ...vals]], rowHead: true }] };
+    },
+    right: (p) => ({ vals: [...p.vals] }),
+    wrongs: (p) => [{ r: { vals: p.vals.map((v) => Math.min(p.max, v * p.step)) }, tags: ['unit-scale-prototype'] }],
+    grade: (p, r) => gradeDrawn(p, r?.vals),
+  },
+
+  // 그림그래프 만들기: 큰 그림(10, 100)과 작은 그림(1, 10)을 가장 적게 놓기
+  'picto-make': {
+    unit: null,
+    view: 'pictomake',
+    eta: 0.01,
+    cards: [],
+    make(rng) {
+      const [big, small] = rng() < 0.7 ? [10, 1] : [100, 10];
+      const ds = big === 100 ? BIG_SET : pickOne(rng, DATA_SETS);
+      const cats = shuffle(rng, ds.cats).slice(0, 3);
+      const counts = cats.map(() => {
+        const t = randInt(rng, 1, 4);
+        let o;
+        do o = randInt(rng, 1, 6);
+        while (o === t);
+        return [t, o];
+      });
+      const vals = counts.map(([t, o]) => t * big + o * small);
+      return { cats, vals, counts, big, small, unitName: ds.unit, title: ds.title, given: [tableOf(ds, cats, vals)] };
+    },
+    right: (p) => ({ counts: p.counts.map((x) => [...x]) }),
+    wrongs: (p) => [
+      { r: { counts: p.counts.map(([t, o]) => [o, t]) }, tags: ['picto-big-small-swap'] },
+      { r: { counts: p.counts.map(([t, o]) => [t - 1, o + p.big / p.small]) }, tags: ['picto-not-fewest'] },
+    ],
+    grade(p, r) {
+      const got = r?.counts;
+      if (!Array.isArray(got) || got.length !== p.counts.length) return { correct: false, tags: [] };
+      const valOf = ([b, s]) => b * p.big + s * p.small;
+      const correct = got.every((x, i) => x[0] === p.counts[i][0] && x[1] === p.counts[i][1]);
+      const tags = [];
+      if (!correct) {
+        if (got.some((x, i) => x[0] === p.counts[i][1] && x[1] === p.counts[i][0] && x[0] !== x[1])) tags.push('picto-big-small-swap');
+        if (got.some((x, i) => valOf(x) === p.vals[i] && x[0] < p.counts[i][0])) tags.push('picto-not-fewest'); // 값은 맞지만 큰 그림을 덜 썼다
+      }
+      return { correct, tags };
     },
   },
 };

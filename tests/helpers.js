@@ -378,6 +378,11 @@ export function randomAnswer(item, rng) {
       return { x: anyInt(1, 30) };
     case 'figtext':
       return { choice: pickIdx(p.options.length) };
+    case 'bardraw':
+    case 'lineplot':
+      return { vals: (p.cats ?? p.xs).map(() => anyInt(1, p.max / p.step) * p.step) };
+    case 'pictomake':
+      return { counts: p.cats.map(() => [anyInt(0, 5), anyInt(0, 9)]) };
     case 'fracpair':
       return { n1: anyInt(1, 9), d1: anyInt(2, 12), n2: anyInt(1, 9), d2: anyInt(2, 12) };
     default:

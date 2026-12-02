@@ -6912,7 +6912,7 @@
   },
   "bar-from-table": {
    "piece": "db-bar-make",
-   "face": "절차"
+   "face": "그림"
   },
   "line-read-mid": {
    "piece": "dl-line-change",
@@ -6960,6 +6960,18 @@
   },
   "repeat-pos": {
    "piece": "pa-repeat-position",
+   "face": "절차"
+  },
+  "bar-draw": {
+   "piece": "db-bar-make",
+   "face": "절차"
+  },
+  "line-plot": {
+   "piece": "dl-line-read",
+   "face": "절차"
+  },
+  "picto-make": {
+   "piece": "dp-picto-make",
    "face": "절차"
   }
  }

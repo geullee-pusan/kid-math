@@ -25,6 +25,7 @@ import { computeAreas, makeAreaSpec } from './core/areas.js';
 import areasData from './content/areas.json';
 import lessonsData from './content/lessons.json';
 import * as B from './ui/boards.js';
+import * as CB from './ui/chart-boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
 import { flush } from './ui/send.js';
@@ -489,6 +490,17 @@ function makeBoard(it) {
       wrap.className = 'board stack';
       wrap.append(figStack(p.given), c.el);
       return { el: wrap, response: c.response, ready: c.ready, get edits() { return c.edits; } };
+    }
+    case 'bardraw':
+    case 'lineplot':
+    case 'pictomake': {
+      // 그래프 그리기(자료·규칙 줄기): 위에 표, 아래에 그리기 판
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const spec = { cats: p.cats, xs: p.xs, max: p.max, step: p.step, labelEvery: p.labelEvery, unit: p.unitName, big: p.big, small: p.small };
+      const d = it.view === 'bardraw' ? CB.barDraw(spec, changed) : it.view === 'lineplot' ? CB.linePlot(spec, changed) : CB.pictoMake(spec, T.boards.picto, changed);
+      wrap.append(figStack(p.given), d.el);
+      return { el: wrap, response: d.response, ready: d.ready, get edits() { return d.edits; } };
     }
     case 'fignum': {
       // 그래프·표·배열을 보고 수 하나 적기(자료·규칙 줄기)

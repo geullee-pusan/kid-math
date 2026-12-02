@@ -366,6 +366,22 @@ a.btn {
 .sh-b { fill: #ffd43b; stroke: var(--ink); stroke-width: 1.5; }
 .sh-c { fill: #ff8787; stroke: var(--ink); stroke-width: 1.5; }
 .sh-d { fill: #8ce99a; stroke: var(--ink); stroke-width: 1.5; }
+/* 그래프 그리기 판(src/ui/chart-boards.js) */
+.chart-board { max-width: 460px; width: 100%; margin: 0 auto; }
+.chart-board .chart-draw { max-width: none; width: 100%; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.nudge-row { display: grid; gap: 4px; margin-top: 4px; }
+.nudge { display: flex; justify-content: center; gap: 4px; }
+.nudge-btn { min-height: 36px; min-width: 36px; padding: 2px 6px; font-size: 14px; }
+.picto-board { max-width: 640px; margin: 0 auto; width: 100%; }
+.pc-make { background: #fff; border: 1px solid var(--line); }
+.pc-row { display: grid; grid-template-columns: 5.5em 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.pc-row:first-child { border-top: none; }
+.pc-name { font-weight: 600; white-space: nowrap; }
+.pc-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 40px; }
+.pc-tools { display: flex; gap: 6px; }
+.pc-add { min-height: 40px; padding: 4px 10px; font-size: 15px; display: inline-flex; align-items: center; gap: 4px; }
+.pc-placed { border: none; padding: 0; cursor: pointer; }
+.picto-board .hint { font-size: 15px; color: var(--muted); margin: 6px 0 0; }
 .fig-stack { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: center; align-items: flex-start; margin-bottom: 12px; }
 .fig-stack > * { flex: 1 1 300px; margin: 0; }
 .fig-stack > .fig-table, .fig-stack > .fig-calc, .fig-stack > .fig-stages { flex: 0 1 auto; }
