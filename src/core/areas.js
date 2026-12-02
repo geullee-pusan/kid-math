@@ -35,6 +35,17 @@ export function makeAreaSpec(data) {
 
 const semName = (idx) => `${Math.floor(idx / 2) + 1}-${(idx % 2) + 1}`;
 
+/**
+ * 지도 갈래 → 분야. areas.json의 lanes에 적힌 것이 먼저이고, 없으면 갈래 id의 머리로 가른다
+ * (둘째 줄기부터 갈래 id를 geo-(평면도형), solid-(입체·공간), meas-(측정), data-(자료와 가능성), pat-(규칙과 관계), nat-(자연수 계산)으로 시작한다)
+ */
+export const LANE_PREFIX = { geo: 'plane', solid: 'solid', meas: 'measure', data: 'data', pat: 'relation', nat: 'whole' };
+export function laneArea(spec, lane) {
+  if (spec.lanes[lane]) return spec.lanes[lane];
+  const head = String(lane ?? '').split('-')[0];
+  return LANE_PREFIX[head] ?? null;
+}
+
 /** 단원 칸의 시작 확률: 진도선에 견준 자리(지도 조각과 같은 표의 절차 얼굴) */
 function unitPrior(ctx, semIdx) {
   const fake = { pieces: { u: { sem: semIdx } }, progress: ctx.progress };
@@ -58,7 +69,7 @@ export function computeAreas(ctx, spec, state, { kid = true } = {}) {
   // 지도 조각
   for (const id of ctx.pieceList) {
     const p = ctx.pieces[id];
-    const area = spec.lanes[p.lane];
+    const area = laneArea(spec, p.lane);
     if (!area || !inRange(p.sem)) continue;
     const cs = FACES.map((f) => state.cells[cellKey(id, f)]).filter(Boolean);
     const confirmed = cs.some((c) => ['near', 'strong'].includes(faceOf(c)));
