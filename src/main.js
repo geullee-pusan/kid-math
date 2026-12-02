@@ -502,6 +502,14 @@ function makeBoard(it) {
       wrap.append(figStack(p.given), d.el);
       return { el: wrap, response: d.response, ready: d.ready, get edits() { return d.edits; } };
     }
+    case 'figmulti': {
+      // 그림을 보고 글 보기를 모두 고르기(도형 줄기: 사각형에 붙일 수 있는 이름 모두)
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const c = B.pickMany(p.options.map((o) => render(G.options[o.key], { ...p, ...o })), changed, 'choices pick-many');
+      wrap.append(figStack(p.figs), c.el);
+      return { el: wrap, response: c.response, ready: c.ready, get edits() { return c.edits; } };
+    }
     case 'fignum': {
       // 그래프·표·배열을 보고 수 하나 적기(자료·규칙 줄기)
       const wrap = document.createElement('div');

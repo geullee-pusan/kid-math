@@ -36,6 +36,9 @@ export const STATUS = {
   deeperP: 0.3, // 다질 곳(아이 화면 말. 설계의 "더 깊이 갈 곳"=깊이 3~4와 다르다): 이 확률 아래이고 서로 다른 문항 둘 이상을 틀렸고 마지막 답도 틀림(낮은 쪽은 한 문항으로 정하지 않는다)
 };
 
+/** 쉬운 문항(slot 'easy')의 근거 세기 */
+export const EASY_WEIGHT = 0.5;
+
 /** 카드 칸이 가로로 늘어서 있던 화면 결함 시절(2026-12-01 09:30 UTC 전)의 카드 문항은 근거로 치지 않는다 */
 export const CARD_FIX_AT = '2026-12-01T09:30';
 
@@ -253,8 +256,11 @@ export function collectEntries(sessions, ctx) {
       const tags = g ? g.tags ?? [] : e.tags ?? [];
       // 보완 판과 강의 안의 짝·확인 문항은 수업 직후라 약하게 센다(여는 확인·숨 고르기는 온 세기)
       const lesson = e.slot === 'fix' || (e.slot === 'lesson' && ['pair', 'pair2', 'check'].includes(e.lessonStep));
+      // 잇단 틀림 뒤의 쉬운 문항은 "맞힐 법한 칸"을 골라 낸 것이라 그 칸의 근거로는 치우쳐 있다(고른 까닭이 이미 높은 확률이다).
+      // 반만 센다(2026-12-03: 찍는 학생이 쉬운 문항으로 운 좋은 칸을 거듭 받아 수직선 칸이 튼튼이 된 일을 시험이 찾음)
+      const easy = e.slot === 'easy' && !lesson;
       delete base.item;
-      answers.push({ ...base, correct, weak, tags, pred: e.pred ?? null, ...(lesson ? { lesson: true, w: BANK.lessonWeight } : {}) });
+      answers.push({ ...base, correct, weak, tags, pred: e.pred ?? null, ...(lesson ? { lesson: true, w: BANK.lessonWeight } : easy ? { w: EASY_WEIGHT } : {}) });
     }
   });
   return { answers, defers, shows };

@@ -2,6 +2,7 @@
 // 맞음·틀림은 화면에 보이지 않는다(전략 17.2절). 고친 횟수(edits)는 기록에만 쓴다.
 import { mixedEl, render } from './frac-html.js';
 import { CHART_KINDS } from './charts.js';
+import { GEO_KINDS } from './geo-figs.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -573,6 +574,7 @@ export function pickMany(nodes, onChange, cls = 'choices pick-many') {
  */
 export function figure(spec) {
   if (CHART_KINDS[spec.kind]) return CHART_KINDS[spec.kind](spec); // 자료·규칙 줄기의 그래프·표·배열(charts.js)
+  if (GEO_KINDS[spec.kind]) return GEO_KINDS[spec.kind](spec); // 도형·측정 줄기의 도형·각도기(geo-figs.js)
   const shade = new Set(spec.shade ?? []);
   if (spec.kind === 'grid') {
     const C = 36;

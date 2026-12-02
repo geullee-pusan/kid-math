@@ -10,6 +10,7 @@ import { MEANING_GENS } from './gens-meaning.js';
 import { HABIT_GENS } from './gens-habit.js';
 import { CHECK_GENS } from './gens-check.js';
 import { DATA_GENS } from './gens-data.js';
+import { GEO_GENS } from './gens-geo.js';
 
 /**
  * 틀마다:
@@ -864,7 +865,7 @@ Object.assign(GENS, {
 
 // ---- 지도의 빈 조각(2026-12-02 더함, 설계 2.3절 우선순위): 소수, 분수의 뜻 아래 칸, 5-1 통분·어림, 버릇의 덫 ----
 // 이 틀들은 unit이 없다(옛 단위 표 model.js에 없다). 조각·얼굴·버릇은 data/map/gen_mapping.json이 붙인다.
-Object.assign(GENS, DECIMAL_GENS, MEANING_GENS, HABIT_GENS, CHECK_GENS, DATA_GENS);
+Object.assign(GENS, DECIMAL_GENS, MEANING_GENS, HABIT_GENS, CHECK_GENS, DATA_GENS, GEO_GENS);
 
 /** 세 장을 한 번씩 모두 써서 만들 수 있는 대분수 [자연수, 분자, 분모] */
 export function allMixed(digits) {

@@ -6973,6 +6973,110 @@
   "picto-make": {
    "piece": "dp-picto-make",
    "face": "절차"
+  },
+  "tri-kind-angles": {
+   "piece": "gt-acute-obtuse",
+   "face": "절차"
+  },
+  "tri-kind-two": {
+   "piece": "gt-acute-obtuse",
+   "face": "낯선 꼴"
+  },
+  "why-acute-two": {
+   "piece": "gt-acute-obtuse",
+   "face": "까닭"
+  },
+  "iso-angle": {
+   "piece": "gt-iso-props",
+   "face": "절차"
+  },
+  "why-equi-60": {
+   "piece": "gt-iso-props",
+   "face": "까닭"
+  },
+  "iso-perimeter": {
+   "piece": "gt-iso-equi",
+   "face": "낯선 꼴"
+  },
+  "why-equi-iso": {
+   "piece": "gt-iso-equi",
+   "face": "까닭"
+  },
+  "why-two-criteria": {
+   "piece": "gt-two-criteria",
+   "face": "까닭"
+  },
+  "perp-angle": {
+   "piece": "gq-perp",
+   "face": "낯선 꼴"
+  },
+  "parallel-distance": {
+   "piece": "gq-parallel",
+   "face": "절차"
+  },
+  "why-parallel-length": {
+   "piece": "gq-parallel",
+   "face": "까닭"
+  },
+  "quad-names": {
+   "piece": "gq-relations",
+   "face": "절차"
+  },
+  "why-quad-relation": {
+   "piece": "gq-relations",
+   "face": "까닭"
+  },
+  "pgram-angle": {
+   "piece": "gq-parallelogram",
+   "face": "절차"
+  },
+  "rhombus-tri": {
+   "piece": "gq-rhombus",
+   "face": "낯선 꼴"
+  },
+  "diag-count": {
+   "piece": "gp-diagonal",
+   "face": "절차"
+  },
+  "diag-count-rule": {
+   "piece": "gp-diagonal",
+   "face": "낯선 꼴"
+  },
+  "why-tri-no-diag": {
+   "piece": "gp-diagonal",
+   "face": "까닭"
+  },
+  "regular-angle": {
+   "piece": "gp-polygon",
+   "face": "낯선 꼴"
+  },
+  "why-rhombus-regular": {
+   "piece": "gp-polygon",
+   "face": "까닭"
+  },
+  "protractor-read": {
+   "piece": "ma-protractor",
+   "face": "그림"
+  },
+  "tri-third": {
+   "piece": "ma-tri-sum",
+   "face": "절차"
+  },
+  "tri-exterior": {
+   "piece": "ma-tri-sum",
+   "face": "낯선 꼴"
+  },
+  "quad-fourth": {
+   "piece": "ma-quad-sum",
+   "face": "절차"
+  },
+  "why-quad-720": {
+   "piece": "ma-quad-sum",
+   "face": "까닭"
+  },
+  "why-angle-arm": {
+   "piece": "ma-compare",
+   "face": "까닭"
   }
  }
 }

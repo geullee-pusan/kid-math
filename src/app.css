@@ -366,6 +366,24 @@ a.btn {
 .sh-b { fill: #ffd43b; stroke: var(--ink); stroke-width: 1.5; }
 .sh-c { fill: #ff8787; stroke: var(--ink); stroke-width: 1.5; }
 .sh-d { fill: #8ce99a; stroke: var(--ink); stroke-width: 1.5; }
+/* 도형·측정 줄기의 그림(src/ui/geo-figs.js) */
+.fig-geo { max-width: 400px; max-height: 340px; }
+.gf-shape { fill: #e7f5ff; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; }
+.gf-line { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.gf-dash { stroke: var(--bar); stroke-width: 2; stroke-dasharray: 6 5; }
+.gf-mark { fill: none; stroke: #d85a30; stroke-width: 2; }
+.gf-arc { fill: none; stroke: #d85a30; stroke-width: 2; }
+.gf-angle { font-size: 15px; fill: #c2410c; font-weight: 600; }
+.gf-side { font-size: 15px; fill: var(--ink); }
+.gf-name { font-size: 16px; fill: var(--ink); font-weight: 600; }
+.fig-protractor { max-width: 480px; }
+.pr-body { fill: #fff9db; stroke: #b08900; stroke-width: 1.5; }
+.pr-tick { stroke: #7c6400; stroke-width: 1; }
+.pr-base { stroke: #7c6400; stroke-width: 1.5; }
+.pr-outer { font-size: 11px; fill: #5c4a00; }
+.pr-inner { font-size: 10px; fill: #1864ab; }
+.pr-center { fill: #7c6400; }
+.pr-arm { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
 /* 그래프 그리기 판(src/ui/chart-boards.js) */
 .chart-board { max-width: 460px; width: 100%; margin: 0 auto; }
 .chart-board .chart-draw { max-width: none; width: 100%; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }

@@ -2,6 +2,7 @@
 import { add, frac, mixed, sub } from '../src/core/frac.js';
 import { decText } from '../src/core/gens-decimal.js';
 import { DATA_GENS } from '../src/core/gens-data.js';
+import { GEO_GENS } from '../src/core/gens-geo.js';
 
 const asMixed = (v) => ({ w: Math.floor(v.n / v.d), n: v.n % v.d, d: v.d });
 const asImproper = (v) => ({ n: v.n, d: v.d });
@@ -9,6 +10,7 @@ const asImproper = (v) => ({ n: v.n, d: v.d });
 export function rightAnswer(item) {
   const p = item.params;
   if (DATA_GENS[item.gen]) return DATA_GENS[item.gen].right(p); // 자료·규칙 줄기 틀은 맞는 답을 스스로 안다
+  if (GEO_GENS[item.gen]) return GEO_GENS[item.gen].right(p); // 도형 줄기 틀도 그렇다
   switch (item.gen) {
     case 'pairsum':
       return { a: p.a, b: p.b, c: p.c };
@@ -171,6 +173,13 @@ export function rightAnswer(item) {
 export function wrongAnswer(item) {
   const p = item.params;
   if (DATA_GENS[item.gen]) return DATA_GENS[item.gen].wrongs(p)[0].r;
+  if (GEO_GENS[item.gen]) {
+    const w = GEO_GENS[item.gen].wrongs(p)[0];
+    if (w) return w.r;
+    // 틀린 생각이 없는 경우(예각삼각형을 고르는 문항 등): 아무 틀린 보기
+    const r0 = GEO_GENS[item.gen].right(p);
+    return 'choice' in r0 ? { choice: (r0.choice + 1) % p.options.length } : { x: (r0.x ?? 0) + 1 };
+  }
   const r = rightAnswer(item);
   switch (item.gen) {
     case 'pairsum':
@@ -378,6 +387,8 @@ export function randomAnswer(item, rng) {
       return { x: anyInt(1, 30) };
     case 'figtext':
       return { choice: pickIdx(p.options.length) };
+    case 'figmulti':
+      return { picked: subset(p.options.length) };
     case 'bardraw':
     case 'lineplot':
       return { vals: (p.cats ?? p.xs).map(() => anyInt(1, p.max / p.step) * p.step) };

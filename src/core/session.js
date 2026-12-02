@@ -23,7 +23,7 @@
 import { GENS, gradeItem, makeItem } from './items.js';
 import { FACES, SCAFFOLD_VIEWS, askableFaces, bandOf, cellKey, splitKey } from './mapdata.js';
 import { FACE_BETA, info, predicted, settledWith } from './model.js';
-import { applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
+import { EASY_WEIGHT, applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
 import { BANK, bankItem, canServe, gradeBank, onMap } from './bank.js';
 import { pickTrapHabit } from './habits.js';
 import { LESSON, LESSON_SLOT, WEAK_STEPS, afterLessonAnswer, applyChoice, canTeach, isFastWrong, lessonStep, planLesson } from './lesson.js';
@@ -565,7 +565,7 @@ export function answer(ctx, state, item, response, meta = {}) {
     const ekey = item.gen === 'bank' ? `bank:${item.bank}` : JSON.stringify([item.gen, item.params ?? null]);
     applyAnswer(ctx, s.cells, {
       gen: item.gen, correct, weak, day: s.today, key: ekey, piece: item.piece, face: item.face, eta: item.eta, bank: item.bank, slot: item.slot,
-      ...(lesson ? { lesson: true, w: BANK.lessonWeight } : {}),
+      ...(lesson ? { lesson: true, w: BANK.lessonWeight } : item.slot === 'easy' ? { w: EASY_WEIGHT } : {}),
     });
     s.askedPiece[item.piece] = (s.askedPiece[item.piece] ?? 0) + 1;
     s.deferred = s.deferred.filter((x) => x.key !== key);
