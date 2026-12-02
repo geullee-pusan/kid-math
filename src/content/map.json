@@ -6224,6 +6224,312 @@
    "to": "ma-quad-sum",
    "kind": "support",
    "held": true
+  },
+  {
+   "from": "wm-groups",
+   "to": "pa-number-sequence",
+   "kind": "strict",
+   "held": false
+  },
+  {
+   "from": "rel-more-two",
+   "to": "pa-number-sequence",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wm-groups",
+   "to": "pa-number-table",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wm-groups",
+   "to": "dp-picto-read",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wm-groups",
+   "to": "db-bar-read",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wm-groups",
+   "to": "mt-clock-read",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "rel-more-two",
+   "to": "db-bar-compare",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "ml-cm-m-measure",
+   "to": "fm-numberline",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mt-time-vs-clock",
+   "to": "fm-numberline",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mw-measure",
+   "to": "db-bar-read",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "ml-convert",
+   "to": "dm-tenths",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "ml-m-cm",
+   "to": "dm-tenfold",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "ml-convert",
+   "to": "rel-inverse",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mt-hour-minute",
+   "to": "fm-set-fraction",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "mt-hour-minute",
+   "to": "dl-line-change",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mt-clock-read",
+   "to": "dl-line-read",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mt-hour-minute",
+   "to": "pa-repeat-position",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "wd-measure",
+   "to": "pa-repeat-position",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pa-repeat-position",
+   "to": "rn-repeating",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pa-repeat-grow",
+   "to": "gm-pattern",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pa-repeat-position",
+   "to": "gm-pattern",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pa-repeat-grow",
+   "to": "gc-compass",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "pa-repeat-grow",
+   "to": "pat-change-rule",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "pa-number-sequence",
+   "to": "pat-change-rule",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pa-number-sequence",
+   "to": "rp-equiv-ratio",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "pe-equal-meaning",
+   "to": "fc-equiv-meaning",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pe-relational-blank",
+   "to": "fc-equiv-rule",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "pe-equal-meaning",
+   "to": "rp-solve",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wd-measure",
+   "to": "pe-relational-blank",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mw-unit-need",
+   "to": "pe-balance",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "dl-line-change",
+   "to": "cov-direction",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "dl-line-change",
+   "to": "cov-direct-inverse",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "dl-line-change",
+   "to": "rel-growth",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "dt-classify",
+   "to": "gt-two-criteria",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "dt-classify",
+   "to": "gq-relations",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "fm-unit-frac",
+   "to": "gm-turn",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wd-share",
+   "to": "ma-addsub",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "gq-rect-square",
+   "to": "wm-area",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "wm-area",
+   "to": "pc-calc-why",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "ln-shape-intuition",
+   "to": "fm-equal-parts",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "fm-equal-parts",
+   "to": "gp-tiling",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "mt-addsub",
+   "to": "fa-mixed-sub",
+   "kind": "support",
+   "held": false
+  },
+  {
+   "from": "ml-cm-m-measure",
+   "to": "dm-tenths",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "ml-convert",
+   "to": "dm-tenfold",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "ml-m-cm",
+   "to": "dm-place",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mc-measure",
+   "to": "db-bar-read",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "mt-time-vs-clock",
+   "to": "dl-line-read",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "rel-inverse",
+   "to": "mc-unit-need",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "wd-share",
+   "to": "gt-iso-props",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "wm-groups",
+   "to": "gc-props",
+   "kind": "support",
+   "held": true
+  },
+  {
+   "from": "gp-tiling",
+   "to": "fc-equiv-meaning",
+   "kind": "support",
+   "held": true
   }
  ],
  "gens": {
