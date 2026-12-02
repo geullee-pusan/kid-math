@@ -1,5 +1,5 @@
 // 아이 지도 화면과 네 면 칩. 학년-학기 계단(아래가 앞 학년) 위에 갈래별로 조각 칸을 놓고, 칸 안에 네 면 점을 둔다.
-// 근거: 학습전략_설계.md 3.3절(진도선), 4.4절(아이 지도), 전략.md 17.6절 장치 1(네 면은 정보, 개수·점수·잃는 표시 없음).
+// 근거: 학습전략_설계.md 4.4절(아이 지도), 전략.md 17.6절 장치 1(네 면은 정보, 개수·점수·잃는 표시 없음).
 // 점은 "근거 있음(거의·튼튼)"과 "아직 안 봄" 두 가지뿐이다. 칸을 누르면 이름과 네 면의 상태 말만 보인다(숫자·확률 없음).
 import { FACES, askableFaces, semIndex } from '../core/mapdata.js';
 import { pieceStatus } from '../core/state.js';
@@ -49,13 +49,13 @@ export function faceChips(T, faces, seenToday = []) {
 
 /**
  * 지도를 그린다. onPick(piece, faces)는 칸을 눌렀을 때.
- * 학교 진도선·교과 진도선은 그 학기 줄의 위쪽 테두리로 긋는다(그 줄까지가 진도선 아래).
+ * 학교·문제집 진도선은 긋지 않는다(2026-12-02 부모 결정). 진도는 시작 확률과 판 짜기에만 쓴다.
  */
 export function drawKidMap(box, ctx, cells, T, onPick) {
   const sems = [...new Set(Object.values(ctx.pieces).map((p) => p.sem).filter((s) => s != null))].sort((a, b) => b - a);
   const gradeOf = {};
   for (const p of Object.values(ctx.pieces)) if (p.sem != null) gradeOf[p.sem] ??= p.grade;
-  const { school, course } = ctx.progress;
+  const { course } = ctx.progress;
   const table = h('table', 'kidmap-table');
   const head = h('tr');
   head.append(h('th', 'sem-head'));
@@ -66,16 +66,9 @@ export function drawKidMap(box, ctx, cells, T, onPick) {
   for (const sem of sems) {
     const grade = gradeOf[sem];
     const tr = h('tr', 'sem-row');
+    tr.dataset.sem = String(sem);
     const label = h('th', 'sem-label');
     label.append(h('span', 'sem-name', gradeLabel(T, grade)));
-    if (semIndex(school) === sem) {
-      tr.classList.add('line-school');
-      label.append(h('span', 'line-tag school', T.map.school));
-    }
-    if (semIndex(course) === sem) {
-      tr.classList.add('line-course');
-      label.append(h('span', 'line-tag course', T.map.course));
-    }
     tr.append(label);
     for (const lane of ctx.lanes) {
       const td = h('td', 'lane-cell');
@@ -95,7 +88,7 @@ export function drawKidMap(box, ctx, cells, T, onPick) {
   }
   table.append(thead, tbody);
   box.replaceChildren(table);
-  // 처음에는 지금 배우는 곳(교과 진도선과 학교 진도선 사이)이 가운데 오게 내린다. 위쪽 학년은 올려서 본다
-  const row = tbody.querySelector('.line-course') ?? tbody.querySelector('.line-school');
+  // 처음에는 지금 배우는 학기 줄이 위쪽 3분의 1쯤 오게 내린다(선은 긋지 않는다). 위쪽 학년은 올려서 본다
+  const row = tbody.querySelector(`[data-sem="${semIndex(course)}"]`);
   if (row) box.scrollTop = Math.max(0, row.offsetTop - box.clientHeight / 3);
 }
