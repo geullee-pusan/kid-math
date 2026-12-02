@@ -5634,6 +5634,58 @@
    "habits": [
     "den-only"
    ]
+  },
+  "dec-cmp": {
+   "piece": "dm-compare",
+   "face": "절차"
+  },
+  "dec-bar-read": {
+   "piece": "dm-tenths",
+   "face": "그림"
+  },
+  "why-tenths-mixed": {
+   "piece": "dm-tenths",
+   "face": "까닭"
+  },
+  "why-tenth-part": {
+   "piece": "dm-tenfold",
+   "face": "까닭"
+  },
+  "why-dec-zero": {
+   "piece": "dm-compare",
+   "face": "까닭"
+  },
+  "dec-missing-in": {
+   "piece": "da-addsub",
+   "face": "절차"
+  },
+  "dec-grid-sub": {
+   "piece": "da-addsub",
+   "face": "그림"
+  },
+  "common-den-pick": {
+   "piece": "fc-common-den",
+   "face": "절차"
+  },
+  "why-borrow-friend": {
+   "piece": "fa-mixed-sub",
+   "face": "까닭"
+  },
+  "why-unlike-sub": {
+   "piece": "fa-unlike",
+   "face": "까닭"
+  },
+  "equal-parts-friend": {
+   "piece": "fm-equal-parts",
+   "face": "그림"
+  },
+  "part-whole-find": {
+   "piece": "fm-part-to-whole",
+   "face": "낯선 꼴"
+  },
+  "why-unitfrac-always": {
+   "piece": "fc-unit-frac",
+   "face": "까닭"
   }
  }
 }

@@ -7,11 +7,13 @@ import { frac, mixed, sub } from '../src/core/frac.js';
 import { DECIMAL_GENS, decText, readDec } from '../src/core/gens-decimal.js';
 import { HABIT_GENS } from '../src/core/gens-habit.js';
 import { EQUAL_FIGS, MEANING_GENS } from '../src/core/gens-meaning.js';
+import { CHECK_GENS, areaOf } from '../src/core/gens-check.js';
 import { GENS, gradeItem, makeItem } from '../src/core/items.js';
 import { createRng } from '../src/core/rng.js';
+import { same } from '../src/core/gen-util.js';
 
 const SEEDS = 300;
-const NEW = [...Object.keys(DECIMAL_GENS), ...Object.keys(MEANING_GENS), ...Object.keys(HABIT_GENS)];
+const NEW = [...Object.keys(DECIMAL_GENS), ...Object.keys(MEANING_GENS), ...Object.keys(HABIT_GENS), ...Object.keys(CHECK_GENS)];
 const each = (gen, f) => {
   for (let s = 0; s < SEEDS; s++) f(makeItem(gen, createRng(s * 104729 + 17), `n${s}`).params, s);
 };
@@ -33,7 +35,7 @@ test('소수 글자 읽기: 천분의 몇 정수로, 끝의 0은 값이 같고, 
 });
 
 test('새 틀은 모두 GENS에 있고 unit이 없다(옛 단위 표를 건드리지 않는다)', () => {
-  assert.equal(NEW.length, 36);
+  assert.equal(NEW.length, 49);
   for (const g of NEW) {
     assert.ok(GENS[g], g);
     assert.equal(GENS[g].unit, null, g);
@@ -320,4 +322,91 @@ test('den-only: 분모만 통분한 대분수 뺄셈의 답과 단계 칸', () =
     assert.ok(g.correct && g.tags.includes('den-only-step'), '답이 맞아도 단계 칸의 분모만 곱함은 적는다');
     assert.ok(p.a * p.d < p.c * p.b, '받아내림이 있다');
   });
+});
+
+// ---- 2026-12-03 둘째 틀: 강의 안 "다른 꼴 확인"이 비던 13칸 ----
+test('둘째 틀: 시드 300개에서 맞는 답은 맞고, 대표 틀린 답은 틀리고 그 틀린 생각이 표시된다', async () => {
+  const { rightAnswer, wrongAnswer } = await import('./helpers.js');
+  const WANT = {
+    'dec-bar-read': 'drop-denominator',
+    'why-tenths-mixed': 'decimal-digits-to-fraction',
+    'why-tenth-part': 'separate-whole-and-decimal-parts',
+    'why-dec-zero': 'longer-is-larger',
+    'dec-missing-in': 'add-right-aligned',
+    'dec-grid-sub': 'add-right-aligned',
+    'common-den-pick': 'den-only',
+    'why-borrow-friend': 'swap-sub',
+    'why-unlike-sub': 'add-denoms',
+    'part-whole-find': 'part-as-whole',
+    'why-unitfrac-always': 'count-pieces',
+  };
+  for (const gen of Object.keys(CHECK_GENS)) {
+    each(gen, (p, s) => {
+      const it = { gen, params: p, view: GENS[gen].view };
+      const ok = gradeItem(it, rightAnswer(it));
+      assert.ok(ok.correct && ok.tags.length === 0, `${gen} 시드 ${s}: 맞는 답 ${JSON.stringify(ok)}`);
+      const bad = gradeItem(it, wrongAnswer(it));
+      assert.ok(!bad.correct, `${gen} 시드 ${s}: 틀린 답이 맞음`);
+      if (WANT[gen]) assert.ok(bad.tags.includes(WANT[gen]), `${gen} 시드 ${s}: ${bad.tags}`);
+    });
+  }
+});
+
+test('dec-cmp: 길면 크다 / 짧으면 크다 / 끝의 0을 가르고, 끝의 0은 "같다"가 답', () => {
+  const seen = new Set();
+  each('dec-cmp', (p) => {
+    seen.add(p.trap);
+    if (p.trap === 'zero') assert.equal(p.lm, p.rm);
+    else assert.notEqual(p.lm, p.rm);
+    const g = tagsOf('dec-cmp', p, { choice: p.longSide });
+    if (p.trap !== 'shorter') assert.ok(!g.correct && g.tags.includes('longer-is-larger'));
+    else assert.ok(g.correct);
+  });
+  assert.equal(seen.size, 3);
+});
+
+test('dec-missing-in·dec-grid-sub: 답이 양수이고 끝자리 맞추기 덫과 다르다', () => {
+  each('dec-missing-in', (p) => {
+    assert.ok(p.m > 0 && p.m !== p.trap);
+    assert.equal(p.ym + p.m, p.zm);
+  });
+  each('dec-grid-sub', (p) => assert.ok(p.c > 0 && p.c < 100 && p.trap !== p.c && p.trap <= 100));
+});
+
+test('common-den-pick: 보기 넷이 서로 다르고 맞는 보기만 크기가 같은 공통분모 쌍이다', () => {
+  each('common-den-pick', (p) => {
+    for (const o of p.options) {
+      const keep = same(frac(o.n1, o.d1), frac(p.a, p.b)) && same(frac(o.n2, o.d2), frac(p.c, p.d)) && o.d1 === o.d2;
+      assert.equal(keep, o.key === 'ok', `${JSON.stringify(o)}`);
+    }
+  });
+});
+
+test('친구 문항: 친구의 답은 늘 틀리고, 보기 글에 맞는 답이 있다', () => {
+  each('why-borrow-friend', (p) => {
+    const want = sub(mixed(p.w1, p.a, p.d), mixed(p.w2, p.b, p.d));
+    assert.ok(!same(mixed(p.fw, p.fn, p.d), want));
+    assert.ok(same(mixed(p.aw, p.an, p.d), want) && p.aw >= 1 && p.an > 0 && p.an < p.d);
+  });
+  each('why-unlike-sub', (p) => {
+    const want = sub(frac(p.a, p.b), frac(p.c, p.d));
+    assert.ok(same(frac(p.S, p.L), want) && !same(frac(p.s1, p.d1), want) && p.S > 0);
+  });
+  each('why-tenth-part', (p) => assert.ok(readDec(p.ans) * 10 === readDec(p.x) && p.claim !== p.ans));
+  each('part-whole-find', (p) => assert.ok(p.x * p.a === p.N * p.b && new Set([p.x, p.N, p.a * p.u]).size === 2));
+});
+
+test('equal-parts-friend: 크기가 다른 조각이면 "틀렸어요", 모양만 다르면 "맞아요". 맞는 까닭을 바꿔 고르면 표시 없이 틀림', () => {
+  const kinds = new Set();
+  each('equal-parts-friend', (p) => {
+    kinds.add(p.kind);
+    assert.ok(EQUAL_FIGS[p.n][p.kind].some((f) => f.rows ? JSON.stringify(f.rows) === JSON.stringify(p.fig.rows) : JSON.stringify(f.angles) === JSON.stringify(p.fig.angles)));
+    // 칠한 조각의 넓이: 크기가 다른 그림이면 1/n이 아니고(친구 말이 틀림), 모양만 다른 그림이면 1/n이다
+    assert.equal(same(areaOf(p.fig, p.fig.shade[0]), frac(1, p.n)), p.kind === 'diff');
+    const otherGood = p.kind === 'unequal' ? 'size-same' : 'size-differs';
+    const right = p.kind === 'unequal' ? 'wrong' : 'right';
+    const g = tagsOf('equal-parts-friend', p, { answer: p.answers.indexOf(right), reason: p.reasons.indexOf(otherGood) });
+    assert.ok(!g.correct && !g.tags.includes(otherGood));
+  });
+  assert.equal(kinds.size, 2);
 });

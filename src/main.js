@@ -365,7 +365,9 @@ function step() {
   }
   if (item.gen === 'bank') return showBank(item);
   const G = T.gens[item.gen];
-  $('prompt').replaceChildren(render(G.prompt, item.params));
+  // 같은 틀에서 말이 갈리는 문항(항상·가끔·절대의 두 주장 등)은 variants에서 고른다
+  const P = G.variants?.[item.params.variant] ?? G.prompt;
+  $('prompt').replaceChildren(render(P, item.params));
   board = makeBoard(item);
   present(board.el, { later: item.slot !== 'warm' }); // 몸풀기 퍼즐에는 "나중에"가 없다
 
@@ -381,7 +383,7 @@ function step() {
     lead = T.play.hardFirst;
     said.hard = true;
   }
-  talk.play.say([lead, spoken(G.title ?? G.prompt, item.params)].filter(Boolean).join(' '));
+  talk.play.say([lead, spoken(G.title ?? P, item.params)].filter(Boolean).join(' '));
 }
 
 function changed() {
@@ -423,6 +425,9 @@ function makeBoard(it) {
         [left, right] = p.side === 'mixed-left' ? [m, f] : [f, m];
       } else if (it.gen === 'cmp-unlike') {
         [left, right] = [mixedEl(0, p.a, p.b), mixedEl(0, p.c, p.d)];
+      } else if (p.L != null) {
+        // 소수 두 개(dec-cmp)
+        [left, right] = [document.createTextNode(p.L), document.createTextNode(p.R)];
       } else {
         const big = mixedEl(p.w1, p.r1, p.d);
         const small = mixedEl(p.w2, p.r2, p.d);
@@ -442,7 +447,9 @@ function makeBoard(it) {
         return B.twotier(render(G.q1, p), answers, T.boards.q2, p.reasons.map((k) => render(G.reasons[k], p)), changed);
       }
       const q1 = G.q1 ? render(G.q1, p) : T.boards.q1;
-      return B.twotier(q1, p.answers.map((k) => render(G.answers[k], p)), T.boards.q2, p.reasons.map((k) => render(G.reasons[k], p)), changed);
+      const tt = B.twotier(q1, p.answers.map((k) => render(G.answers[k], p)), T.boards.q2, p.reasons.map((k) => render(G.reasons[k], p)), changed);
+      if (p.fig) tt.el.prepend(B.figure(p.fig)); // 그림을 보고 친구 말을 판단하는 문항(equal-parts-friend)
+      return tt;
     }
     case 'cards':
       return B.cards(p, L, changed);
@@ -485,6 +492,27 @@ function makeBoard(it) {
       const f = B.fracin(p, L, changed);
       wrap.append(B.figure(p.fig), f.el);
       return { el: wrap, response: f.response, ready: f.ready, focus: f.focus, get edits() { return f.edits; } };
+    }
+    case 'picdec': {
+      // 그림(막대 여럿)을 보고 소수 칸에 적기
+      const wrap = document.createElement('div');
+      wrap.className = 'board stack';
+      const figs = document.createElement('div');
+      figs.className = 'fig-row';
+      for (const f of p.figs) figs.append(B.figure(f));
+      const d = B.decin({ unit: G.unit }, T.boards.decSlot, changed);
+      wrap.append(figs, d.el);
+      return { el: wrap, response: d.response, ready: d.ready, focus: d.focus, get edits() { return d.edits; } };
+    }
+    case 'pairpick': {
+      // 분수 쌍 넷 가운데 하나 고르기(common-den-pick)
+      const pair = (o) => {
+        const span = document.createElement('span');
+        span.className = 'frac-pair';
+        span.append(mixedEl(0, o.n1, o.d1), document.createTextNode(' , '), mixedEl(0, o.n2, o.d2));
+        return span;
+      };
+      return B.choice(p.options.map(pair), changed, 'choices four');
     }
     case 'fracpair':
       return B.fracPair(p, L, changed);
@@ -729,10 +757,12 @@ if (devGen) {
     item = makeItem(devGen, createRng(Number(new URLSearchParams(location.search).get('seed') ?? 1)), 'dev');
     Object.assign(item, ctx.genCell[devGen] ?? { piece: null, face: null, habits: [] }, { slot: 'dev', pred: null });
     item.scaffold = Number(new URLSearchParams(location.search).get('scaffold') ?? 0);
-    $('prompt').replaceChildren(render(T.gens[item.gen].prompt, item.params));
+    const G = T.gens[item.gen];
+    const P = G.variants?.[item.params.variant] ?? G.prompt;
+    $('prompt').replaceChildren(render(P, item.params));
     board = makeBoard(item);
     present(board.el);
-    talk.play.say(spoken(T.gens[item.gen].title ?? T.gens[item.gen].prompt, item.params)); // 몸풀기 말 대신 이 문제를 읽는다
+    talk.play.say(spoken(G.title ?? P, item.params)); // 몸풀기 말 대신 이 문제를 읽는다
   });
 } else home();
 // 오프라인에서도 열리게(https 주소에서만 켜진다. 집 와이파이 주소(http)에서는 조용히 넘어간다)

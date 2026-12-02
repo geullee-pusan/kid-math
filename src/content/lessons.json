@@ -1,6 +1,6 @@
 {
  "_설명": "강의 데이터(docs/학습하기_공부하기_설계.md 3절). 열쇠는 지도의 '조각|얼굴'. explain은 그림 설명 장면(2분 이내, 장면 3~6개, 대사 한 번에 1~2문장). say의 [f:a/b]는 분수, [m:w|a/b]는 대분수로 그린다. pic은 src/ui/lesson-pics.js의 꼴. fromMistake: 여는 확인·짝 문항에서 나온 틀린 생각 태그 → 설명의 첫 말. idea: 한 줄 정리. 예제·짝·확인 문항은 지도의 문항 틀에서 앱이 고른다. 책 문항 글은 넣지 않는다.",
- "version": "0.2",
+ "version": "0.3",
  "lessons": {
   "dm-compare|절차": {
    "title": "소수의 크기 견주기",
@@ -121,7 +121,8 @@
    "fromMistake": {
     "borrow-10": "자연수 뺄셈처럼 10을 빌려 온다고 생각했을 수 있어요.",
     "vague": "분모를 맞추는 일과 헷갈렸을 수 있어요.",
-    "pseudo": "까닭보다 규칙을 떠올렸을 수 있어요."
+    "pseudo": "까닭보다 규칙을 떠올렸을 수 있어요.",
+    "swap-sub": "분자를 큰 수에서 작은 수로 뺐을 수 있어요."
    },
    "explain": [
     {
@@ -230,7 +231,10 @@
    "idea": "수직선에서는 눈금이 아니라 칸을 세요. 1을 넘어도 똑같이 세요.",
    "fromMistake": {
     "count-ticks": "눈금을 하나 더 세거나 덜 셌을 수 있어요.",
-    "ignore-whole": "1을 넘은 것을 잊고 0부터 셌을 수 있어요."
+    "ignore-whole": "1을 넘은 것을 잊고 0부터 셌을 수 있어요.",
+    "drop-denominator": "칸 수만 쓰고 0.1을 잊었을 수 있어요.",
+    "fraction-to-decimal-zero-count": "0.4를 0.04로 썼을 수 있어요.",
+    "count-cells": "칸을 하나 더 세거나 덜 셌을 수 있어요."
    },
    "explain": [
     {
@@ -308,7 +312,8 @@
     "reciprocal-decimal": "0.4의 4를 분모로 읽었을 수 있어요.",
     "pseudo": "둘 다 4가 있어 같아 보였을 수 있어요.",
     "vague": "소수는 분수로 못 쓴다고 생각했을 수 있어요.",
-    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요."
+    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요.",
+    "decimal-digits-to-fraction": "1.3의 두 숫자로 [f:1/3]을 만들었을 수 있어요."
    },
    "explain": [
     {
@@ -492,7 +497,9 @@
     "times-ten-append-zero": "자연수처럼 0을 붙이면 된다고 생각했을 수 있어요.",
     "longer-is-larger": "숫자가 길어지면 커진다고 생각했을 수 있어요.",
     "erase-point": "소수점을 지우면 된다고 생각했을 수 있어요.",
-    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요."
+    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요.",
+    "separate-whole-and-decimal-parts": "소수 부분만 바꿨을 수 있어요.",
+    "wrong-direction": "자리를 거꾸로 옮겼을 수 있어요."
    },
    "explain": [
     {
@@ -564,7 +571,8 @@
     "longer-is-larger": "숫자가 많은 쪽이 클 것 같았을 수 있어요.",
     "shorter-is-larger": "자리가 짧은 쪽이 클 것 같았을 수 있어요.",
     "need-same-length": "자릿수가 달라 견줄 수 없다고 봤을 수 있어요.",
-    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요."
+    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요.",
+    "times-ten-append-zero": "끝에 0을 붙이면 커진다고 봤을 수 있어요."
    },
    "explain": [
     {
@@ -621,7 +629,8 @@
    "title": "소수의 덧셈·뺄셈은 소수점 맞추기",
    "idea": "소수점끼리 맞추면 같은 자리끼리 계산해요. 빈 자리는 0이에요.",
    "fromMistake": {
-    "add-right-aligned": "자연수처럼 끝자리를 맞췄을 수 있어요."
+    "add-right-aligned": "자연수처럼 끝자리를 맞췄을 수 있어요.",
+    "add-instead": "빼야 할 것을 더했을 수 있어요."
    },
    "explain": [
     {
@@ -832,7 +841,8 @@
     "add-denoms": "분자끼리, 분모끼리 더했을 수 있어요.",
     "bigger-den": "분모가 크면 큰 분수라고 생각했을 수 있어요.",
     "pseudo": "까닭보다 규칙을 떠올렸을 수 있어요.",
-    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요."
+    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요.",
+    "vague": "답이 작아졌으니 맞다고 봤을 수 있어요."
    },
    "explain": [
     {
@@ -1130,7 +1140,9 @@
    "idea": "먼저 1을 찾고, 그다음 1의 몇 분의 몇을 구해요.",
    "fromMistake": {
     "find-whole-from-part": "주어진 블록을 1로 보고 계산했을 수 있어요.",
-    "stop-at-whole": "1을 찾고 거기서 멈췄을 수 있어요."
+    "stop-at-whole": "1을 찾고 거기서 멈췄을 수 있어요.",
+    "part-as-whole": "주어진 블록 수를 전체로 봤을 수 있어요.",
+    "stop-at-unit": "한 묶음만 구하고 멈췄을 수 있어요."
    },
    "explain": [
     {
@@ -1181,7 +1193,8 @@
     "larger-denominator-larger": "8이 5보다 크니 [f:1/8]이 클 것 같았을 수 있어요.",
     "count-pieces": "조각이 많으면 한 조각도 크다고 봤을 수 있어요.",
     "same-numerator": "분자가 같으니 크기도 같다고 봤을 수 있어요.",
-    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요."
+    "right-answer-wrong-reason": "답은 맞았는데 까닭이 달랐어요.",
+    "one-example": "두세 개만 보고 정했을 수 있어요."
    },
    "explain": [
     {

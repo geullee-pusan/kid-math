@@ -314,6 +314,9 @@ a.btn {
 .fig { display: block; width: 100%; max-width: 220px; height: auto; margin: 0 auto; }
 .fig-circle { max-width: 150px; }
 .fig-bar, .fig-given, .bar-options .fig { max-width: 640px; }
+.fig-row { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.twotier > .fig { margin-bottom: 12px; }
+.frac-pair { display: inline-flex; align-items: center; gap: 6px; }
 .fig-on { fill: var(--piece); }
 .fig-off { fill: #fff; }
 .fig-cut { stroke: var(--ink); stroke-width: 3; }

@@ -217,7 +217,7 @@ test('강의 데이터 점검: 지도에 있는 칸, 장면 수, 대사 길이, 
 test('강의 데이터 점검: 첫 말(fromMistake)의 틀린 생각은 그 칸의 문항 틀이 실제로 내는 표시다', async () => {
   const { readFileSync } = await import('node:fs');
   const data = JSON.parse(readFileSync(new URL('../src/content/lessons.json', import.meta.url), 'utf8'));
-  const src = ['items.js', 'gens-decimal.js', 'gens-meaning.js', 'gens-habit.js'].map((f) => readFileSync(new URL(`../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
+  const src = ['items.js', 'gens-decimal.js', 'gens-meaning.js', 'gens-habit.js', 'gens-check.js'].map((f) => readFileSync(new URL(`../src/core/${f}`, import.meta.url), 'utf8')).join('\n');
   /** 틀 하나의 소스 덩어리: "  'gen': {"부터 다음 틀 머리까지 */
   const block = (gen) => {
     const head = `\n  '${gen}': {`;

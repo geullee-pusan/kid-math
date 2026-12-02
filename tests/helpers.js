@@ -135,6 +135,31 @@ export function rightAnswer(item) {
       return { n: p.n, d: p.d, scaffold: 0 };
     case 'msub-den-steps':
       return asMixed(sub(mixed(p.w1, p.a, p.b), mixed(p.w2, p.c, p.d)));
+    // ---- 2026-12-03 둘째 틀(gens-check.js) ----
+    case 'dec-cmp':
+      return { choice: p.lm > p.rm ? 'left' : p.lm < p.rm ? 'right' : 'same' };
+    case 'dec-bar-read':
+      return { text: decText(p.k * 100) };
+    case 'dec-missing-in':
+      return { text: decText(p.m) };
+    case 'dec-grid-sub':
+      return { count: p.c };
+    case 'common-den-pick':
+      return { choice: p.options.findIndex((o) => o.key === 'ok') };
+    case 'part-whole-find':
+      return { x: p.x };
+    case 'why-tenths-mixed':
+    case 'why-tenth-part':
+    case 'why-dec-zero':
+    case 'why-borrow-friend':
+    case 'why-unlike-sub':
+      return { answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') };
+    case 'equal-parts-friend':
+      return p.kind === 'unequal'
+        ? { answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('size-differs') }
+        : { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('size-same') };
+    case 'why-unitfrac-always':
+      return { answer: p.answers.indexOf(p.variant === 'smaller' ? 'always' : 'never'), reason: p.reasons.indexOf('ok') };
     default:
       throw new Error(`답을 모르는 틀: ${item.gen}`);
   }
@@ -259,6 +284,35 @@ export function wrongAnswer(item) {
       return { x: p.g * p.N };
     case 'msub-den-steps':
       return asMixed(sub(mixed(p.w1, p.a, p.D), mixed(p.w2, p.c, p.D)));
+    // ---- 2026-12-03 둘째 틀 ----
+    case 'dec-cmp':
+      return { choice: p.trap === 'shorter' ? (p.longSide === 'left' ? 'right' : 'left') : p.longSide };
+    case 'dec-bar-read':
+      return { text: decText(p.k * 1000) };
+    case 'dec-missing-in':
+      return { text: decText(p.trap) };
+    case 'dec-grid-sub':
+      return { count: p.trap };
+    case 'common-den-pick':
+      return { choice: p.options.findIndex((o) => o.key === 'den-only') };
+    case 'part-whole-find':
+      return { x: p.N };
+    case 'why-tenths-mixed':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('decimal-digits-to-fraction') };
+    case 'why-tenth-part':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('separate-whole-and-decimal-parts') };
+    case 'why-dec-zero':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('longer-is-larger') };
+    case 'why-borrow-friend':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('swap-sub') };
+    case 'why-unlike-sub':
+      return { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('add-denoms') };
+    case 'equal-parts-friend':
+      return p.kind === 'unequal'
+        ? { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('unequal-parts-count') }
+        : { answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('same-shape-required') };
+    case 'why-unitfrac-always':
+      return { answer: p.answers.indexOf(p.variant === 'smaller' ? 'never' : 'always'), reason: p.reasons.indexOf('count-pieces') };
     default:
       // 분수 칸: 분자를 하나 늘린다
       return { ...r, n: r.n + 1 };
@@ -283,6 +337,7 @@ export function randomAnswer(item, rng) {
     case 'choice':
     case 'figpick':
     case 'barpick':
+    case 'pairpick':
       if (item.view === 'figpick' && p.multi) return { picked: subset(p.options.length) };
       return { choice: pickIdx(p.options.length) };
     case 'choice3':
@@ -312,6 +367,7 @@ export function randomAnswer(item, rng) {
     case 'pairsum':
       return { a: anyInt(2, 9), b: anyInt(2, 9), c: anyInt(2, 9) };
     case 'decin':
+    case 'picdec':
       return { text: String(anyInt(1, 99) / 10) };
     case 'numberin':
     case 'numin':
