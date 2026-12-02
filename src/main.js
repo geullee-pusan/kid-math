@@ -18,6 +18,9 @@ import { makeContext } from './core/mapdata.js';
 import { buildState, dayOf, touchedProbs } from './core/state.js';
 import { answer, createSession, defer, nextItem, seen, summary } from './core/session.js';
 import { drawKidMap, faceChips } from './ui/kidmap.js';
+import { drawAreaTable, drawOctagon, octagonLegend } from './ui/octagon.js';
+import { computeAreas, makeAreaSpec } from './core/areas.js';
+import areasData from './content/areas.json';
 import * as B from './ui/boards.js';
 import { mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
@@ -32,6 +35,7 @@ import { loadSync } from './ui/sync.js';
 
 const $ = (id) => document.getElementById(id);
 const ctx = makeContext({ map: mapData, habits: habitsData, progress: progressData });
+const areaSpec = makeAreaSpec(areasData);
 
 // ---- 문제은행(비공개 저장소에서 읽어 이 기기에 담아 둔 것). 없으면 문제은행 없이 그대로 돈다 ----
 let bank = null;
@@ -446,6 +450,21 @@ function openMap() {
   drawKidMap($('kidmap'), c, st.cells, T, showPiece);
 }
 
+// ---- 진도와 성취도 ----
+async function openProgress() {
+  if (reloadIfWaiting()) return;
+  talk.home.hush();
+  show('progress');
+  // 단원 칸은 문제은행 첫 풀이로 채운다. 담아 둔 문제은행을 잠깐 기다린다
+  await Promise.race([bankLoaded, new Promise((r) => setTimeout(r, 1500))]);
+  const c = fullCtx();
+  const st = buildState(loadSessions(), c, today());
+  const res = computeAreas(c, areaSpec, st, { kid: true });
+  drawOctagon($('octagon'), res, c.progress);
+  $('octagon-legend').replaceChildren(octagonLegend(T.progress));
+  drawAreaTable($('area-table'), res, T.progress);
+}
+
 /** 칸을 누르면 이름과 네 면의 상태만(숫자·확률 없음) */
 function showPiece(piece, faces) {
   $('map-detail-name').textContent = ctx.pieces[piece].name;
@@ -500,6 +519,8 @@ $('defer-skip').addEventListener('click', () => deferWith(null));
 $('quit').addEventListener('click', finish);
 $('again').addEventListener('click', home);
 $('open-map').addEventListener('click', openMap);
+$('open-progress').addEventListener('click', openProgress);
+$('progress-back').addEventListener('click', home);
 $('map-back').addEventListener('click', home);
 $('map-detail-close').addEventListener('click', () => ($('map-detail').hidden = true));
 

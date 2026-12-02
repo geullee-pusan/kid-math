@@ -1,0 +1,87 @@
+{
+  "_설명": "진도와 성취도 화면의 8개 분야와 학기별 단원. 단원 이름은 2015 개정 초등 교과서 단원 이름을 기준으로 적었다[판단]. 2022 개정 5~6학년 교과서 단원이 다르면 고친다. map: true인 단원은 지도 조각(map.json)이 그 단원을 맡으므로 따로 칸을 만들지 않는다. lanes: 지도 갈래 → 분야. 공개 저장소에 들어가므로 교과 단원 이름만 적는다(책 이름·아이 기록을 넣지 않는다).",
+  "version": "0.1",
+  "range": { "from": "3-1", "to": "6-2" },
+  "areas": [
+    { "id": "whole", "name": "자연수 계산", "short": "자연수" },
+    { "id": "frac", "name": "분수", "short": "분수" },
+    { "id": "dec", "name": "소수", "short": "소수" },
+    { "id": "plane", "name": "평면도형", "short": "평면도형" },
+    { "id": "solid", "name": "입체·공간", "short": "입체·공간" },
+    { "id": "measure", "name": "측정", "short": "측정" },
+    { "id": "relation", "name": "규칙과 관계", "short": "규칙·관계" },
+    { "id": "data", "name": "자료와 가능성", "short": "자료·가능성" }
+  ],
+  "lanes": {
+    "mult-div": "whole",
+    "quotient": "whole",
+    "frac-meaning": "frac",
+    "frac-compare": "frac",
+    "frac-addsub": "frac",
+    "frac-muldiv": "frac",
+    "dec-meaning": "dec",
+    "dec-ops": "dec",
+    "ratio": "relation",
+    "rational": "frac",
+    "relative": "relation",
+    "covary": "relation"
+  },
+  "units": [
+    { "sem": "3-1", "name": "덧셈과 뺄셈", "area": "whole" },
+    { "sem": "3-1", "name": "평면도형", "area": "plane" },
+    { "sem": "3-1", "name": "나눗셈", "area": "whole", "map": true },
+    { "sem": "3-1", "name": "곱셈", "area": "whole" },
+    { "sem": "3-1", "name": "길이와 시간", "area": "measure" },
+    { "sem": "3-1", "name": "분수와 소수", "area": "frac", "map": true },
+    { "sem": "3-1", "name": "분수와 소수", "area": "dec", "map": true },
+
+    { "sem": "3-2", "name": "곱셈", "area": "whole" },
+    { "sem": "3-2", "name": "나눗셈", "area": "whole" },
+    { "sem": "3-2", "name": "원", "area": "plane" },
+    { "sem": "3-2", "name": "분수", "area": "frac", "map": true },
+    { "sem": "3-2", "name": "들이와 무게", "area": "measure" },
+    { "sem": "3-2", "name": "그림그래프", "area": "data" },
+
+    { "sem": "4-1", "name": "큰 수", "area": "whole" },
+    { "sem": "4-1", "name": "각도", "area": "measure" },
+    { "sem": "4-1", "name": "곱셈과 나눗셈", "area": "whole" },
+    { "sem": "4-1", "name": "평면도형의 이동", "area": "plane" },
+    { "sem": "4-1", "name": "막대그래프", "area": "data" },
+    { "sem": "4-1", "name": "규칙 찾기", "area": "relation" },
+
+    { "sem": "4-2", "name": "분수의 덧셈과 뺄셈", "area": "frac", "map": true },
+    { "sem": "4-2", "name": "삼각형", "area": "plane" },
+    { "sem": "4-2", "name": "소수의 덧셈과 뺄셈", "area": "dec", "map": true },
+    { "sem": "4-2", "name": "사각형", "area": "plane" },
+    { "sem": "4-2", "name": "꺾은선그래프", "area": "data" },
+    { "sem": "4-2", "name": "다각형", "area": "plane" },
+
+    { "sem": "5-1", "name": "자연수의 혼합 계산", "area": "whole" },
+    { "sem": "5-1", "name": "약수와 배수", "area": "whole" },
+    { "sem": "5-1", "name": "규칙과 대응", "area": "relation", "map": true },
+    { "sem": "5-1", "name": "약분과 통분", "area": "frac", "map": true },
+    { "sem": "5-1", "name": "분수의 덧셈과 뺄셈", "area": "frac", "map": true },
+    { "sem": "5-1", "name": "다각형의 둘레와 넓이", "area": "measure" },
+
+    { "sem": "5-2", "name": "수의 범위와 어림하기", "area": "whole" },
+    { "sem": "5-2", "name": "분수의 곱셈", "area": "frac", "map": true },
+    { "sem": "5-2", "name": "합동과 대칭", "area": "plane" },
+    { "sem": "5-2", "name": "소수의 곱셈", "area": "dec", "map": true },
+    { "sem": "5-2", "name": "직육면체", "area": "solid" },
+    { "sem": "5-2", "name": "평균과 가능성", "area": "data" },
+
+    { "sem": "6-1", "name": "분수의 나눗셈", "area": "frac", "map": true },
+    { "sem": "6-1", "name": "각기둥과 각뿔", "area": "solid" },
+    { "sem": "6-1", "name": "소수의 나눗셈", "area": "dec", "map": true },
+    { "sem": "6-1", "name": "비와 비율", "area": "relation", "map": true },
+    { "sem": "6-1", "name": "여러 가지 그래프", "area": "data" },
+    { "sem": "6-1", "name": "직육면체의 부피와 겉넓이", "area": "measure" },
+
+    { "sem": "6-2", "name": "분수의 나눗셈", "area": "frac", "map": true },
+    { "sem": "6-2", "name": "소수의 나눗셈", "area": "dec", "map": true },
+    { "sem": "6-2", "name": "공간과 입체", "area": "solid" },
+    { "sem": "6-2", "name": "비례식과 비례배분", "area": "relation", "map": true },
+    { "sem": "6-2", "name": "원의 넓이", "area": "measure" },
+    { "sem": "6-2", "name": "원기둥, 원뿔, 구", "area": "solid" }
+  ]
+}

@@ -43,6 +43,15 @@
         <div id="voices" class="voices"></div>
       </section>
       <section class="panel sess">
+        <h2>진도와 성취도(8개 분야 × 학기)</h2>
+        <p class="muted">아이 화면과 같은 팔각형과 표입니다. 다만 여기는 지금 값입니다(아이 화면은 한 번 찬 띠가 줄지 않습니다). 띠가 찬 정도 = 기본으로 확인된 조각 / 그 학기·분야의 조각. 지도 조각이 없는 단원(도형·측정·자료 등)은 교과서 단원 하나를 한 칸으로 세고 문제집 첫 풀이(서로 다른 두 문항을 맞히면 참)로 채웁니다. 성취도 = 그 칸 조각들의 "안다" 확률 평균(네 면), 직접 근거가 둘 미만이면 안개. 확인된 수준 = 아래 띠가 모두 찬 가장 높은 학기. 표의 "n/m · 근거 k" = 확인된 조각/조각, 직접 답한 수.</p>
+        <div class="progress-parent">
+          <div id="octagon" class="octagon-box"></div>
+          <div id="octagon-legend"></div>
+        </div>
+        <div id="area-table" class="wide"></div>
+      </section>
+      <section class="panel sess">
         <h2>지금 모양(Q1): 조각 × 얼굴</h2>
         <p id="state-note" class="muted"></p>
         <div id="state" class="wide"></div>

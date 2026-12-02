@@ -224,7 +224,13 @@ export function etaOf(item) {
  * 읽어 온 책 파일들을 앱이 쓰는 꼴로. 문항마다 답 꼴(spec)과 첫 풀이 날짜를 붙인다.
  * files: [{ book: {id}, items: [...] }]. figures: 받아 둔 그림 경로의 Set(없으면 모든 그림이 있다고 본다: 시험·개발용)
  */
-export function makeBank(files, { figures = null, loadedAt = null } = {}) {
+/** 글에서 학년-학기 '3-2' 꼴을 찾는다. 없으면 null */
+export function semOfText(text) {
+  const m = /(중)?([1-6])-([12])(?!\d)/.exec(String(text ?? ''));
+  return m ? `${m[1] ?? ''}${m[2]}-${m[3]}` : null;
+}
+
+export function makeBank(files,{ figures = null, loadedAt = null } = {}) {
   const items = [];
   const byId = {};
   const byPiece = {};
@@ -232,6 +238,8 @@ export function makeBank(files, { figures = null, loadedAt = null } = {}) {
     const book = f?.book?.id;
     const current = f?.book?.current === true;
     if (!book || !Array.isArray(f.items)) continue;
+    // 책의 학년-학기(진도와 성취도 화면이 단원 칸을 찾을 때 쓴다). book.grade가 없으면 책 이름의 "3-2" 꼴에서 읽는다
+    const bookSem = semOfText(f.book.grade) ?? semOfText(f.book.title);
     for (const raw of f.items) {
       if (!raw?.id || byId[raw.id]) continue;
       const it = {
@@ -239,6 +247,7 @@ export function makeBank(files, { figures = null, loadedAt = null } = {}) {
         book,
         stage: raw.stage ?? '',
         unit: raw.unit ?? '',
+        sem: semOfText(raw.grade) ?? bookSem,
         text: raw.text ?? '',
         figure: raw.figure ?? null,
         answerKind: raw.answerKind,

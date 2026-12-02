@@ -27,7 +27,25 @@
       </div>
       <main class="home-main">
         <button id="start" class="btn primary huge" type="button" data-t="home.start"></button>
+        <button id="open-progress" class="btn big" type="button" data-t="home.progress"></button>
         <button id="open-map" class="btn big" type="button" data-t="home.map"></button>
+      </main>
+    </section>
+
+    <!-- 진도와 성취도: 팔각형(8개 분야 × 학기 띠)과 학기 × 분야 성취도 표 -->
+    <section id="progress" class="screen" hidden>
+      <header class="top">
+        <h1 class="app-name" data-t="progress.title"></h1>
+        <span class="spacer"></span>
+        <button id="progress-back" class="btn small" type="button" data-t="progress.back"></button>
+      </header>
+      <main class="progress-main">
+        <p class="map-line" data-t="progress.line"></p>
+        <div id="octagon" class="octagon-box"></div>
+        <div id="octagon-legend"></div>
+        <h2 class="area-title" data-t="progress.tableTitle"></h2>
+        <p class="map-line small" data-t="progress.tableLine"></p>
+        <div id="area-table"></div>
       </main>
     </section>
 

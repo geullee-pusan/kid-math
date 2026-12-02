@@ -9,7 +9,7 @@
 // 심화 사다리: 교과 진도선과 그 아래 학기의 조각 가운데 "거의" 이상인 조각에 문제은행 문항을, 아이가 맞힌 깊이의 다음으로.
 //   첫 풀이가 있거나 앱에서 낸 문항은 28일 뒤에만 다시 낸다. 지금 푸는 책(book.current)과 조각 없는 문항은 내지 않는다.
 // 늘 지키는 것:
-//   - 몸풀기(pairsum)는 기록이 하나도 없는 첫 판에만. 그 뒤로는 다시 확인 문항이 쉬운 시작을 맡는다.
+//   - 몸풀기(pairsum)는 내지 않는다(2026-12-02 부모 결정). 쉬운 시작은 다시 확인 문항이 맡는다. 첫 판은 교과 진도 칸부터.
 //   - 잇달아 두 번 틀리면 다음은 가장 맞힐 법한 문항.
 //   - "나중에"는 틀린 증거가 아니다. 미룬 칸은 다른 문항이 지난 뒤 다른 틀로 돌아온다(다음 판이면 앞쪽에).
 //   - 같은 조각은 한 판에 두 번까지(미룬 것은 세지 않는다). 같은 틀은 한 판에 한 번(그 칸에 다른 틀이 있으면).
@@ -50,7 +50,7 @@ export function createSession(ctx, seed, start) {
     today,
     n: 0,
     cells: structuredClone(start?.cells ?? initCells(ctx)),
-    warm: !start?.hasRecords,
+    warm: false, // 몸풀기는 2026-12-02 부모 결정으로 뺐다. 첫 판도 지금 상태에 맞는 문항으로 시작한다(학습하기)
     pending: structuredClone(start?.pending ?? []),
     genLast: { ...(start?.genLast ?? {}) },
     habits: structuredClone(habits),

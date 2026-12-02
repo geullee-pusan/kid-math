@@ -226,13 +226,12 @@ test('기록이 깨졌거나 모르는 틀이어도 다시 계산이 멈추지 �
 });
 
 // ---- 오늘의 판(Q2·Q3) ----
-test('판 흐름: 기록이 없는 첫 판만 몸풀기로 시작, 길이 10~12, 같은 조각 두 번까지, 같은 틀은 한 번(다른 틀이 있으면)', () => {
+test('판 흐름: 몸풀기 없이 시작(첫 판도), 길이 10~12, 같은 조각 두 번까지, 같은 틀은 한 번(다른 틀이 있으면)', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const { sessions } = runDays(3, seed, right);
     sessions.forEach((rec, k) => {
       const log = rec.log;
-      assert.equal(log[0].gen === 'pairsum', k === 0, `판 ${k} 첫 문항 ${log[0].gen}`);
-      assert.ok(!log.slice(1).some((x) => x.gen === 'pairsum'));
+      assert.ok(!log.some((x) => x.gen === 'pairsum' || x.slot === 'warm'), `판 ${k}에 몸풀기`);
       const n = log.filter((x) => x.slot !== 'warm').length;
       assert.ok(n >= 10 && n <= RULES.maxItems, `판 길이 ${n}`);
       const perPiece = {};

@@ -15,6 +15,11 @@ import { counts, flush } from './ui/send.js';
 import { loadSync, logPath, putFile, saveSync } from './ui/sync.js';
 import { BANK, withBank } from './core/bank.js';
 import { bankMeta, bankStale, loadLocalBank, loadStoredBank, refreshBank } from './ui/bank-store.js';
+import { computeAreas, makeAreaSpec } from './core/areas.js';
+import { drawAreaTable, drawOctagon, octagonLegend } from './ui/octagon.js';
+import areasData from './content/areas.json';
+
+const areaSpec = makeAreaSpec(areasData);
 
 // ---- 선생님 목소리 고르기 ----
 async function drawVoices() {
@@ -289,6 +294,14 @@ function redraw(bank) {
   state = buildState(sessions, ctx, today);
   drawState();
   drawHabits();
+  drawProgress();
+}
+/** 진도와 성취도(부모 화면은 지금 값: kid false) */
+function drawProgress() {
+  const res = computeAreas(ctx, areaSpec, state, { kid: false });
+  drawOctagon($('octagon'), res, ctx.progress);
+  $('octagon-legend').replaceChildren(octagonLegend(T.progress));
+  drawAreaTable($('area-table'), res, T.progress, { detail: true });
 }
 async function reloadBank(force) {
   let bank = wantLocalBank ? await loadLocalBank() : await loadStoredBank();
@@ -306,6 +319,7 @@ $('bank-reload').addEventListener('click', () => reloadBank(true));
 
 drawState();
 drawHabits();
+drawProgress();
 drawSessions();
 reloadBank(false);
 
