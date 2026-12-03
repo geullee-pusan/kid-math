@@ -25,7 +25,8 @@ function rootItems(c, start, seed = 5) {
 const withNeed = (c, key, since = '') => ({ ...buildState([], c, DAY0), rootNeeds: [{ key, since, reason: 'down' }] });
 
 test('아래 칸은 보완 꾸러미 다음, 지금 단원 앞이다', () => {
-  assert.ok(SLOTS.indexOf('root') === SLOTS.indexOf('fix') + 1);
+  assert.ok(SLOTS.indexOf('root') > SLOTS.indexOf('fix'), '보완 꾸러미 뒤(그 사이에 다질 곳 다시 재기)');
+  assert.ok(SLOTS.indexOf('redo') === SLOTS.indexOf('fix') + 1);
   assert.ok(SLOTS.indexOf('root') < SLOTS.indexOf('course'));
 });
 

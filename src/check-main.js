@@ -117,7 +117,7 @@ let state = buildState(sessions, ctx, today);
 const PARENT_STATUS = { open: '근거 없음·아직 모름', near: '거의', strong: '튼튼', deeper: '비어 있음(다질 곳)' };
 const KID_STATUS = T.status;
 const HABIT_STATE = { none: '근거 없음', candidate: '후보', present: '있음', reduced: '줄어듦', fixed: '고쳐짐' };
-const SLOT_NAME = { lesson: '강의', probe: '다시 재기', break: '숨 고르기(강의 안)', warm: '몸풀기', review: '다시 확인', return: '미뤘던 것', fix: '보완 꾸러미', root: '아래 칸(보완 뒤)', course: '지금 단원', ladder: '심화 사다리', explore: '탐색', trap: '버릇 덫', easy: '쉬운 문항(잇단 틀림 뒤)', dev: '개발' };
+const SLOT_NAME = { lesson: '강의', probe: '다시 재기', break: '숨 고르기(강의 안)', warm: '몸풀기', review: '다시 확인', return: '미뤘던 것', fix: '보완 꾸러미', redo: '다질 곳 다시 재기', root: '아래 칸(보완 뒤)', course: '지금 단원', ladder: '심화 사다리', explore: '탐색', trap: '버릇 덫', easy: '쉬운 문항(잇단 틀림 뒤)', dev: '개발' };
 const STEP_NAME = { show: '① 예제 보기', pair: '② 짝 문항', other: '③ 다른 틀', open: '여는 확인', explain: '그림 설명', choose: '고르기', pair2: '둘째 짝 문항', check: '다른 꼴 확인', wrap: '한 줄 정리' };
 
 function cell(tr, text, cls) {

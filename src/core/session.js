@@ -4,7 +4,8 @@
 // 판의 차례(칸): 다시 확인 → 미뤘던 것(다른 꼴로) → 보완 꾸러미(4.5절) → 지금 단원(교과 진도선 학기)의 빈 면
 //   → 심화 사다리(문제은행, 깊이 2 → 3 → 4) → 탐색 → 버릇 덫
 //   칸마다 후보가 없으면 다음 칸으로 넘긴다. 보완 꾸러미 다음의 "아래 칸"(root)은 강의를 접었거나 보완이 필요한 칸의
-//   선수 조각을 잰다: 엄격한 선수 → 확정된 받침 선 → 보류된 받침 선(줄기 사이 선 포함) 차례(설계 학습하기 1.2절 T → 아래 칸). 버릇 덫 칸은 자리를 늘 하나 잡아 둔다(판 길이에 밀려 빠지지 않게).
+//   선수 조각을 잰다: 엄격한 선수 → 확정된 받침 선 → 보류된 받침 선(줄기 사이 선 포함) 차례(설계 학습하기 1.2절 T → 아래 칸).
+//   그 앞의 "다시 재기"(redo)는 오늘 아직 답하지 않은 다질 곳을 판마다 하나 다시 묻는다(틀린 꼴이면 단계 풀이가 붙는다). 버릇 덫 칸은 자리를 늘 하나 잡아 둔다(판 길이에 밀려 빠지지 않게).
 // 보완 꾸러미(설계 4.5절, 전략 16.6절): ① 예제 보기(그 틀의 "왜 그런지"를 한 줄씩, 문항 없이) → ② 같은 틀의 짝 문항
 //   → ③ 같은 조각·얼굴의 다른 틀 문항(없으면 같은 조각·얼굴의 문제은행 문항). 답은 수업 직후라 약하게 센다.
 // 심화 사다리: 교과 진도선과 그 아래 학기의 조각 가운데 "거의" 이상인 조각에 문제은행 문항을, 아이가 맞힌 깊이의 다음으로.
@@ -23,7 +24,7 @@
 import { GENS, gradeItem, makeItem } from './items.js';
 import { FACES, SCAFFOLD_VIEWS, askableFaces, bandOf, cellKey, splitKey } from './mapdata.js';
 import { FACE_BETA, info, predicted, settledWith } from './model.js';
-import { EASY_WEIGHT, applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
+import { EASY_WEIGHT, STATUS, applyAnswer, faceStatus, initCells, kidFaceStatus, pieceStatus } from './state.js';
 import { BANK, bankItem, canServe, gradeBank, onMap } from './bank.js';
 import { pickTrapHabit } from './habits.js';
 import { LESSON, LESSON_SLOT, WEAK_STEPS, afterLessonAnswer, applyChoice, canTeach, isFastWrong, lessonStep, planLesson } from './lesson.js';
@@ -44,7 +45,7 @@ export const RULES = {
   deepRate: 0.8, // 이 판에서 맞힌 비율이 이만큼 이상이면 깊이 쪽
   deepLadder: 8, // 깊이 쪽일 때 심화 사다리 문항은 판에 이만큼까지(평소 칸의 몫 3을 넘어)
   deepFaceBonus: 0.3, // 깊이 쪽일 때 탐색 칸에서 낯선 꼴·까닭 면에 더하는 점수
-  quota: { review: 2, return: 2, fix: 3, root: 2, course: 4, ladder: 3, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
+  quota: { review: 2, return: 2, fix: 3, redo: 1, root: 2, course: 4, ladder: 3, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
   band: [0.6, 0.85], // 예상 정답률 띠(17.2절 흥미 규칙)
   maxPerPiece: 2, // 한 판에서 같은 조각을 묻는 최대 횟수(미룬 것은 세지 않는다)
   easyAfterWrong: 2, // 잇달아 이만큼 틀리면 다음은 가장 맞힐 법한 문항
@@ -53,7 +54,7 @@ export const RULES = {
   lineBonus: 0.03, // 학교 진도선과 교과 진도선 사이(그 위 두 학기까지)의 근거 없는 칸을 먼저(설계 3.3절)
   upPerSession: 1, // 위쪽도 본다(16.4절): 탐색의 첫 문항은 선수 조각을 이미 보인 위 칸(교과 진도선 위)의 근거 없는 얼굴
 };
-export const SLOTS = ['review', 'return', 'fix', 'root', 'course', 'ladder', 'explore', 'trap'];
+export const SLOTS = ['review', 'return', 'fix', 'redo', 'root', 'course', 'ladder', 'explore', 'trap'];
 
 /**
  * start: state.js buildState()의 결과. ctx: mapdata.js makeContext()의 결과.
@@ -228,7 +229,9 @@ export function missingFaces(state, list) {
 
 function trapCovered(state) {
   if (!state.trap) return true;
-  return state.log.some((x) => (x.habits ?? []).includes(state.trap.habit));
+  // 그 버릇을 가진 문항이 이미 나왔어도, 버릇에 필요한 비계 없이 나왔으면 덫 칸은 따로 낸다
+  // (2026-12-03: 다질 곳 다시 재기·보완 꾸러미가 비계를 그릴 수 없는 조건 문항을 내면서 비계 2 덫이 나오지 않던 것을 고침)
+  return state.log.some((x) => (x.habits ?? []).includes(state.trap.habit) && (x.scaffold ?? 0) >= (state.trap.scaffold ?? 0));
 }
 function trapReserve(state) {
   return state.trap && !(state.served.trap > 0) && !trapCovered(state) ? 1 : 0;
@@ -283,6 +286,24 @@ function pick(ctx, state, slot) {
         if (only.length < list.length) return only.sort(byScore)[0] ?? null;
       }
       return list.sort(byScore)[0] ?? null;
+    }
+    case 'redo': {
+      // 다질 곳 다시 재기(2026-12-03): "다질 곳"이 된 칸은 확률이 낮아 탐색·지금 단원이 "정해진 칸"으로 보고 다시 묻지 않는다.
+      // 보완 꾸러미도 새로 틀려야 열린다. 그래서 오늘 아직 답하지 않은 다질 곳을 판마다 하나 다시 묻는다(단계 풀이가 있으면 붙는다).
+      // 맞히면 확률이 올라 다질 곳에서 벗어나고 보통 칸처럼 돌아온다. 틀리면 다음 날 다시 묻는다.
+      const list = [];
+      for (const key of askableKeys(ctx)) {
+        const c = state.cells[key];
+        // 다질 곳의 근거(확률 0.3 아래, 서로 다른 문항 둘 이상을 틀림). 마지막 답이 맞았어도(찍어 맞힘일 수 있다) 확률이 낮으면 다시 묻는다
+        const weak = c.p < STATUS.deeperP && c.wrongItems.length >= 2;
+        if (!weak || (c.last && c.last >= state.today) || state.fix?.key === key) continue;
+        const x = cand(ctx, state, key);
+        if (x) list.push({ ...x, last: c.last ?? '' });
+      }
+      const ci = ctx.progress.courseIdx ?? 0;
+      const dist = (x) => Math.abs((ctx.pieces[x.piece].sem ?? 99) - ci);
+      list.sort((a, b) => a.last.localeCompare(b.last) || dist(a) - dist(b) || a.key.localeCompare(b.key));
+      return list[0] ?? null;
     }
     case 'root': {
       for (const need of state.rootNeeds ?? []) {

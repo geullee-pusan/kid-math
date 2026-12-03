@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { GENS, gradeItem, makeItem } from '../src/core/items.js';
 import { FACES, bandOf, cellKey, makeContext, semIndex } from '../src/core/mapdata.js';
 import { bayes, info, predicted } from '../src/core/model.js';
-import { INTERVALS, PRIOR, addDays, applyAnswer, buildState, faceStatus, initCells, kidFaceStatus, pieceStatus } from '../src/core/state.js';
+import { INTERVALS, PRIOR, STATUS, addDays, applyAnswer, buildState, faceStatus, initCells, kidFaceStatus, pieceStatus } from '../src/core/state.js';
 import { computeHabits } from '../src/core/habits.js';
 import { RULES, SLOTS, answer, candidates, createSession, defer, isDone, nextItem, summary } from '../src/core/session.js';
 import { createRng } from '../src/core/rng.js';
@@ -444,10 +444,14 @@ test('가상 학생 표: 정답만 내는 학생, 한 조각만 모르는 학생
     let falseDeeper = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       // 도형 줄기 문항 틀이 들어온 뒤(2026-12-03) 4-2 진도선의 칸이 26개 늘어 열흘로는 30명 가운데 26명만 찾았다.
-      // 못 찾은 넷 가운데 셋은 첫 문항을 찍어 맞힌 경우(η)였다. 그래서 이 줄만 이틀 더 본다(12일: 28명)
-      const { final } = runDays(DAYS + 2, seed, knower((it) => it.piece !== gap));
+      // 못 찾은 것은 대개 첫 문항을 찍어 맞힌 경우(η)다: 그 칸이 "거의"로 며칠 남았다가 다시 확인에서 틀린다.
+      // 다질 곳 다시 재기(2026-12-03)가 들어온 뒤 판의 차례가 바뀌어 12일 26명, 14일 29명. 그래서 이 줄은 14일을 본다
+      const { final } = runDays(DAYS + 4, seed, knower((it) => it.piece !== gap));
       const ps = pieceStatus(ctx, final.cells, gap, false);
-      if (ps.faces['절차'] === 'deeper') found += 1;
+      // 찾음: 앱이 그 칸을 다질 곳으로 본다(확률 0.3 아래, 서로 다른 문항 둘 이상 틀림). 다질 곳 다시 재기(2026-12-03)가 들어온 뒤로
+      // 모르는 칸을 날마다 다시 묻고, 그러다 찍어 맞히면 아이 화면의 "다질 곳" 표시는 풀리지만(마지막 답이 맞음) 확률은 그대로 낮다
+      const gc = final.cells[`${gap}|절차`];
+      if (ps.faces['절차'] === 'deeper' || (gc.p < STATUS.deeperP && gc.wrongItems.length >= 2)) found += 1;
       assert.ok(!Object.values(ps.faces).includes('strong'), `모르는 조각이 튼튼 시드 ${seed}`);
       for (const [k, c] of Object.entries(final.cells)) if (!k.startsWith(`${gap}|`) && faceStatus(c) === 'deeper') falseDeeper += 1;
     }

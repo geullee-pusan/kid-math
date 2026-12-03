@@ -102,3 +102,39 @@ test('간격과 개수 버릇의 덫 문항도 이제 비계를 그릴 수 있�
   const h = ctx.habits.find((x) => x.id === 'interval');
   assert.ok(h.scaffoldable);
 });
+
+test('다질 곳은 다음 날 판에 다시 나오고(단계가 붙어), 같은 날에는 다시 묻지 않는다', async () => {
+  const { addDays } = await import('../src/core/state.js');
+  const { nextItem, answer: answerItem } = await import('../src/core/session.js');
+  const gen = 'msub-unlike-in';
+  const wrong = (k) => {
+    const p = makeItem(gen, createRng(100 + k), `w${k}`).params;
+    return { kind: 'answer', gen, params: p, response: { w: 0, n: 1, d: 2 }, slot: 'explore', scaffold: 0 };
+  };
+  // 세 번 틀리고, 그 판에서 보완 꾸러미도 이미 했다(그래서 보완 꾸러미는 다시 열리지 않는다)
+  const sessions = [{ seed: 1, startedAt: `${DAY0}T01:00:00Z`, log: [wrong(1), wrong(2), wrong(3), { ...wrong(4), slot: 'fix' }] }];
+  const key = 'fa-unlike-mixed|절차';
+  // 다음 날: 판의 앞쪽에 다시 나온다
+  const next = buildState(sessions, ctx, addDays(DAY0, 1));
+  let s = createSession(ctx, 4, next);
+  const seen = [];
+  for (let k = 0; k < 8; k++) {
+    const it = nextItem(ctx, s);
+    if (!it) break;
+    seen.push(it);
+    s = answerItem(ctx, s, it, rightAnswer(it), { ms: 20000 });
+  }
+  const redo = seen.find((it) => it.slot === 'redo');
+  assert.ok(redo, `다시 재기가 없다: ${seen.map((x) => x.slot).join(',')}`);
+  assert.equal(`${redo.piece}|${redo.face}`, key);
+  if (redo.gen === gen) assert.ok(redo.scaffold > 0, '틀린 꼴이라 단계가 붙는다');
+  // 같은 날: 다시 묻지 않는다
+  const same = buildState(sessions, ctx, DAY0);
+  let t = createSession(ctx, 4, same);
+  for (let k = 0; k < 8; k++) {
+    const it = nextItem(ctx, t);
+    if (!it) break;
+    assert.notEqual(it.slot, 'redo');
+    t = answerItem(ctx, t, it, rightAnswer(it), { ms: 20000 });
+  }
+});
