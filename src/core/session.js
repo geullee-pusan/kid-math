@@ -28,6 +28,7 @@ import { BANK, bankItem, canServe, gradeBank, onMap } from './bank.js';
 import { pickTrapHabit } from './habits.js';
 import { LESSON, LESSON_SLOT, WEAK_STEPS, afterLessonAnswer, applyChoice, canTeach, isFastWrong, lessonStep, planLesson } from './lesson.js';
 import { createRng, seedFrom } from './rng.js';
+import { STEP_FAMILY, hasSteps, updateStepLevel } from './steps.js';
 
 /** 판의 규칙. 모두 임시 */
 export const RULES = {
@@ -81,6 +82,7 @@ export function createSession(ctx, seed, start, opts = {}) {
     probes: 0,
     extra: 0, // 강의 단계 수(판 길이에 더한다)
     elapsed: 0, // 이 판에서 쓴 시간(ms, 문항마다 잘라 더함). 판 길이를 정한다
+    stepLevels: structuredClone(start?.stepLevels ?? {}), // 단계 풀이 수준(판 안에서도 바로 고친다)
     bankSeen: { ...(start?.bankSeen ?? {}) },
     ladder: { ...(start?.ladder ?? {}) },
     ladderStop: {},
@@ -340,7 +342,7 @@ function pick(ctx, state, slot) {
       if (!h) return null;
       const last = (g) => state.genLast[g] ?? '';
       let gens = h.trapGens.filter((g) => pieceFree(state, ctx.genCell[g].piece));
-      if (state.trap.scaffold > 0 && gens.some((g) => SCAFFOLD_VIEWS.has(GENS[g].view))) gens = gens.filter((g) => SCAFFOLD_VIEWS.has(GENS[g].view));
+      if (state.trap.scaffold > 0 && gens.some(canScaffold)) gens = gens.filter(canScaffold);
       const fresh = gens.filter((g) => !state.usedGens.includes(g));
       const gen = [...(fresh.length ? fresh : gens)].sort((a, b) => last(a).localeCompare(last(b)) || a.localeCompare(b))[0];
       if (!gen) return null;
@@ -426,11 +428,17 @@ function easyPick(ctx, state) {
 
 /** 이 틀이 지금 "있음"인 버릇의 덫이면 그 비계 단계(그 꼴이 비계를 그릴 수 있을 때만) */
 function scaffoldFor(ctx, state, gen) {
-  if (!SCAFFOLD_VIEWS.has(GENS[gen].view)) return 0;
+  if (!canScaffold(gen)) return 0;
   let s = 0;
   for (const h of ctx.genCell[gen]?.habits ?? []) if (state.habits[h]?.state === 'present') s = Math.max(s, state.habits[h].scaffold);
+  // 단계 풀이(steps.js): 이 꼴을 틀린 적이 있으면 단계를 붙인다
+  if (hasSteps(gen)) s = Math.max(s, state.stepLevels?.[STEP_FAMILY[gen]]?.level ?? 0);
   return s;
 }
+/** 시험용: 이 상태에서 이 틀에 붙을 비계(단계) 수준 */
+export const scaffoldOf = (ctx, state, gen) => scaffoldFor(ctx, state, gen);
+/** 비계(단계)를 그릴 수 있는 틀인가: 비계 꼴 화면이거나 단계 풀이가 있는 틀 */
+const canScaffold = (gen) => SCAFFOLD_VIEWS.has(GENS[gen].view) || hasSteps(gen);
 
 function build(ctx, state, c, slot, rng, id) {
   const pred = c.ps == null ? null : Math.round(c.ps * 1000) / 1000;
@@ -445,7 +453,7 @@ function build(ctx, state, c, slot, rng, id) {
   item.piece = where.piece;
   item.face = where.face;
   item.habits = [...where.habits];
-  item.scaffold = slot === 'trap' && SCAFFOLD_VIEWS.has(item.view) ? c.scaffold ?? 0 : scaffoldFor(ctx, state, c.gen);
+  item.scaffold = slot === 'trap' && canScaffold(c.gen) ? Math.max(c.scaffold ?? 0, scaffoldFor(ctx, state, c.gen)) : scaffoldFor(ctx, state, c.gen);
   item.slot = slot;
   if (c.up) item.up = true;
   if (c.rootOf) item.rootOf = c.rootOf;
@@ -600,6 +608,7 @@ export function answer(ctx, state, item, response, meta = {}) {
   });
   s.elapsed = (s.elapsed ?? 0) + spent(meta.ms);
   after(s, item);
+  updateStepLevel((s.stepLevels ??= {}), { gen: item.gen, correct, scaffold: item.scaffold ?? 0, lesson: item.slot === 'fix' || (item.slot === LESSON_SLOT && WEAK_STEPS.has(item.lessonStep)) });
   if (item.piece) {
     const key = cellKey(item.piece, item.face);
     const lesson = item.slot === 'fix' || (item.slot === LESSON_SLOT && WEAK_STEPS.has(item.lessonStep));

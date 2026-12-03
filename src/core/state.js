@@ -5,6 +5,7 @@ import { GENS } from './items.js';
 import { FACES, bandOf, cellKey, splitKey } from './mapdata.js';
 import { FACE_BETA, SPREAD, bayes, evidence } from './model.js';
 import { computeHabits } from './habits.js';
+import { updateStepLevel } from './steps.js';
 import { BANK, bookEvidence, gradeBank, onMap } from './bank.js';
 
 /**
@@ -397,8 +398,10 @@ export function buildState(sessions, ctx, today) {
   const genLast = {};
   const bankSeen = {}; // 문제은행 문항 → 앱에서 마지막으로 낸 날(28일 규칙)
   const ladder = {}; // 조각 → 문제은행에서 맞힌 가장 깊은 깊이(심화 사다리의 다음 계단을 정한다)
+  const stepLevels = {}; // 단계 풀이 수준(steps.js): 틀린 꼴에만 붙고, 맞히면 걷힌다
   for (const e of merged) {
     applyAnswer(ctx, cells, e);
+    if (e.src !== 'book') updateStepLevel(stepLevels, e);
     if (e.gen === 'bank') {
       if (e.src !== 'book') bankSeen[e.bank] = e.day;
       if (e.correct && e.piece && !e.lesson) ladder[e.piece] = Math.max(ladder[e.piece] ?? 0, e.depth ?? 0);
@@ -434,6 +437,7 @@ export function buildState(sessions, ctx, today) {
     ladder,
     fixNeeds,
     rootNeeds: rootNeedsOf(ctx, cells, answers, fixNeeds, today),
+    stepLevels,
   };
 }
 

@@ -13,6 +13,7 @@ import habitsData from './content/habits.json';
 import progressData from './content/progress.json';
 import { GENS, makeItem, whyPicture } from './core/items.js';
 import { rightAnswer } from './core/answers.js';
+import { stepRight, stepsFor } from './core/steps.js';
 import { withBank } from './core/bank.js';
 import { createRng } from './core/rng.js';
 import { makeContext } from './core/mapdata.js';
@@ -378,7 +379,7 @@ function step() {
   // 같은 틀에서 말이 갈리는 문항(항상·가끔·절대의 두 주장 등)은 variants에서 고른다
   const P = G.variants?.[item.params.variant] ?? G.prompt;
   $('prompt').replaceChildren(render(P, item.params));
-  board = makeBoard(item);
+  board = withSteps(item, makeBoard(item));
   present(board.el, { later: item.slot !== 'warm' }); // 몸풀기 퍼즐에는 "나중에"가 없다
 
   let lead = lessonLead(item);
@@ -398,6 +399,114 @@ function step() {
 
 function changed() {
   $('done').disabled = answered || !board.ready();
+}
+
+/**
+ * 단계 풀이(core/steps.js): 틀린 꼴에만 붙는다. 답 칸 위에 단계 칸을 놓는다.
+ * 단계를 다 채워야 낼 수 있고, 틀린 단계가 있으면 처음 한 번은 그 단계를 표시하고 다시 보게만 한다(스스로 고치게).
+ */
+function withSteps(it, b) {
+  const steps = stepsFor(it.gen, it.params ?? {}, it.scaffold ?? 0);
+  if (!steps.length) return b;
+  const S = T.steps;
+  const vals = {};
+  let edits = 0;
+  let warned = false;
+  const touch = () => {
+    edits += 1;
+    changed();
+  };
+  const wrap = document.createElement('div');
+  wrap.className = 'board stack steps-wrap';
+  const panel = document.createElement('div');
+  panel.className = 'steps-panel';
+  const head = document.createElement('div');
+  head.className = 'steps-title';
+  head.textContent = S.title;
+  panel.append(head);
+  const rows = {};
+  const numBox = (onIn) => {
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.inputMode = 'numeric';
+    i.className = 'step-in';
+    i.addEventListener('input', () => {
+      i.value = i.value.replace(/[^0-9]/g, '');
+      onIn(i.value);
+    });
+    return i;
+  };
+  for (const st of steps) {
+    const row = document.createElement('div');
+    row.className = 'step-row';
+    const label = document.createElement('div');
+    label.className = 'step-text';
+    label.append(render(S[st.id].text, st.vars ?? {}));
+    row.append(label);
+    const box = document.createElement('div');
+    box.className = 'step-box';
+    if (st.kind === 'num') {
+      box.append(
+        numBox((v) => {
+          vals[st.id] = v === '' ? null : Number(v);
+          touch();
+        }),
+      );
+    } else if (st.kind === 'nums') {
+      vals[st.id] = st.answer.map(() => null);
+      st.answer.forEach((_, k) => {
+        const part = document.createElement('label');
+        part.className = 'step-part';
+        part.append(
+          document.createTextNode(S[st.id].parts[k]),
+          numBox((v) => {
+            vals[st.id][k] = v === '' ? null : Number(v);
+            touch();
+          }),
+        );
+        box.append(part);
+      });
+    } else {
+      const btns = st.options.map((k) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn choice step-pick';
+        btn.append(render(S[st.id].options[k], st.vars ?? {}));
+        btn.setAttribute('aria-pressed', 'false');
+        btn.addEventListener('click', () => {
+          btns.forEach((x) => x.setAttribute('aria-pressed', 'false'));
+          btn.setAttribute('aria-pressed', 'true');
+          vals[st.id] = k;
+          touch();
+        });
+        box.append(btn);
+        return btn;
+      });
+    }
+    row.append(box);
+    rows[st.id] = row;
+    panel.append(row);
+  }
+  wrap.append(panel, b.el);
+  const filled = (st) => (Array.isArray(vals[st.id]) ? vals[st.id].every((x) => x != null) : vals[st.id] != null);
+  return {
+    el: wrap,
+    ready: () => b.ready() && steps.every(filled),
+    focus: b.focus,
+    precheck() {
+      if (warned) return true;
+      const bad = steps.filter((st) => !stepRight(st, vals[st.id]));
+      if (!bad.length) return true;
+      warned = true;
+      for (const st of bad) rows[st.id].classList.add('step-check');
+      talk.play.say(S.checkAgain);
+      return false;
+    },
+    response: () => ({ ...b.response(), steps: structuredClone(vals), stepsChecked: warned, stepsRight: steps.every((st) => stepRight(st, vals[st.id])) }),
+    get edits() {
+      return (b.edits ?? 0) + edits;
+    },
+  };
 }
 
 /** 그림 여럿을 세로로 */
@@ -609,6 +718,7 @@ function makeBoard(it) {
 
 function submit() {
   if (answered || !board?.ready()) return;
+  if (board.precheck && !board.precheck()) return; // 단계 풀이: 틀린 단계가 있으면 처음 한 번은 다시 보게 한다
   answered = true;
   $('done').disabled = true;
   $('later').disabled = true;
@@ -957,7 +1067,7 @@ if (devGen) {
     const G = T.gens[item.gen];
     const P = G.variants?.[item.params.variant] ?? G.prompt;
     $('prompt').replaceChildren(render(P, item.params));
-    board = makeBoard(item);
+    board = withSteps(item, makeBoard(item));
     present(board.el);
     talk.play.say(spoken(G.title ?? P, item.params)); // 몸풀기 말 대신 이 문제를 읽는다
   });

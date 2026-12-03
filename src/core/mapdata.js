@@ -2,6 +2,7 @@
 // 근거: 학습전략_설계.md 3.1·3.3·4.1절. 데이터를 받아서 쓰고, 조각·단위를 코드에 직접 적지 않는다.
 // JSON은 부르는 쪽이 넘긴다(화면은 Vite로 읽고, 시험은 파일로 읽는다).
 import { GENS } from './items.js';
+import { hasSteps } from './steps.js';
 
 /** 조각의 네 얼굴(아이 화면의 이름은 explore.json의 faces) */
 export const FACES = ['절차', '그림', '까닭', '낯선 꼴'];
@@ -65,7 +66,7 @@ export function makeContext({ map, habits, progress, lessons = null }) {
       maxScaffold: Math.max(0, ...levels),
       trapGens,
       // 비계를 화면에 그릴 수 있는 덫 문항이 하나도 없으면, 비계 없이 피한 것도 비계 거두기에 센다
-      scaffoldable: trapGens.some((gen) => SCAFFOLD_VIEWS.has(GENS[gen].view)),
+      scaffoldable: trapGens.some((gen) => SCAFFOLD_VIEWS.has(GENS[gen].view) || hasSteps(gen)),
     };
   });
   return {
