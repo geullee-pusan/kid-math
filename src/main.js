@@ -11,12 +11,14 @@ import teacherData from './content/teacher.json';
 import mapData from './content/map.json';
 import habitsData from './content/habits.json';
 import progressData from './content/progress.json';
-import { makeItem, whyPicture } from './core/items.js';
+import { GENS, makeItem, whyPicture } from './core/items.js';
+import { rightAnswer } from './core/answers.js';
 import { withBank } from './core/bank.js';
 import { createRng } from './core/rng.js';
 import { makeContext } from './core/mapdata.js';
 import { buildState, dayOf, touchedProbs } from './core/state.js';
 import { RULES, answer, createSession, defer, lessonChoose, nextItem, seen, summary } from './core/session.js';
+import { sessionScore, totalScore } from './core/score.js';
 import { studyOptions } from './core/lesson.js';
 import { lessonPic } from './ui/lesson-pics.js';
 import { drawKidMap, faceChips } from './ui/kidmap.js';
@@ -27,7 +29,7 @@ import lessonsData from './content/lessons.json';
 import * as B from './ui/boards.js';
 import * as CB from './ui/chart-boards.js';
 import * as PB from './ui/protractor-board.js';
-import { mixedEl, render, spoken } from './ui/frac-html.js';
+import { fill, mixedEl, render, spoken } from './ui/frac-html.js';
 import { reloadIfWaiting, setupOffline } from './ui/offline.js';
 import { flush } from './ui/send.js';
 import { setMuted, setVoicePreference, voicesReady } from './ui/speech.js';
@@ -112,10 +114,12 @@ function home() {
   // 오늘 판을 이미 끝냈으면 알려 준다(막지는 않는다): 짧게 여러 번보다 하루 한 판이 잘 남는다(간격 두기)
   const doneToday = loadSessions().some((s) => s?.endedAt && dayOf(s.endedAt) === today() && (s.log?.filter((x) => x.kind === 'answer').length ?? 0) >= RULES.minItems);
   $('home-done').hidden = !doneToday;
+  showTotal($('home-score'));
   talk.home.say([...T.home.lines, doneToday ? T.home.doneToday : ''].filter(Boolean).join(' '));
 }
 
 let starting = false;
+let startCells = null;
 /** 학습하기(앱이 고른 판). study: 공부하기에서 아이가 고른 강의 칸('조각|얼굴') */
 async function start(study = null) {
   if (starting) return;
@@ -126,6 +130,7 @@ async function start(study = null) {
   runCtx = fullCtx();
   // 지난 판들의 기록 전체(와 문제집 첫 풀이)에서 지금 상태를 다시 계산하고, 그 상태로 오늘의 판을 짠다
   session = createSession(runCtx, Math.floor(Math.random() * 1e9), buildState(loadSessions(), runCtx, today()), study ? { study } : {});
+  startCells = session.cells; // 판 앞의 칸(점수: 이 판에서 새로 밝힌 면). answer는 복사본을 돌려주므로 이것은 바뀌지 않는다
   lessonSaid = null;
   startedAt = new Date().toISOString();
   said.why = false;
@@ -694,7 +699,126 @@ function finish() {
   $('why-title').hidden = sum.whys.length === 0;
   $('next-name').textContent = sum.next ? ctx.pieces[sum.next].name : '';
   $('next').hidden = !sum.next;
-  talk.end.say([T.end.line, T.end.done].join(' '));
+  // 점수와 돌아보기(2026-12-03 부모 결정: 판 중간에는 보이지 않고 판이 끝나면 보인다)
+  const sc = sessionScore(startCells ?? {}, session.cells, session.log);
+  renderScore(sc);
+  renderReview(sc);
+  const prefs0 = loadPrefs();
+  const intro = !prefs0.scoreIntro; // 점수 규칙은 처음 한 번 선생님이 말로 알려 준다(카드에는 늘 적혀 있다)
+  if (intro) savePrefs({ ...prefs0, scoreIntro: true });
+  talk.end.say([intro ? T.score.intro : '', fill(T.score.say, { points: sc.points }), T.end.done].filter(Boolean).join(' '));
+}
+
+/** 쌓인 점수를 한 줄로(처음 화면·끝 화면) */
+function showTotal(el) {
+  if (!el) return;
+  try {
+    const { total } = totalScore(loadSessions(), fullCtx(), today());
+    el.textContent = fill(T.score.total, { total: total.toLocaleString('ko-KR') });
+    el.hidden = total <= 0;
+  } catch {
+    el.hidden = true;
+  }
+}
+
+/** 오늘 점수 카드: 얻은 점수, 어디서 왔는지, 빠른 답 규칙 */
+function renderScore(sc) {
+  $('score-points').textContent = fill(T.score.points, { points: sc.points });
+  const parts = [fill(T.score.fromAnswers, { n: sc.answers, pts: sc.answerPts })];
+  if (sc.newNear) parts.push(fill(T.score.fromNear, { n: sc.newNear, pts: sc.newNear * 10 }));
+  if (sc.newStrong) parts.push(fill(T.score.fromStrong, { n: sc.newStrong, pts: sc.newStrong * 20 }));
+  $('score-parts').textContent = parts.join(' · ');
+  $('score-rule').textContent = sc.fast ? fill(T.score.ruleFast, { n: sc.fast }) : T.score.ruleOk;
+  showTotal($('score-total'));
+}
+
+/** 오늘 푼 문제 돌아보기: 문항마다 물음, 맞음·틀림, 틀린 것은 바른 답(알 수 있는 틀만) */
+function renderReview(sc) {
+  const list = $('review');
+  list.replaceChildren();
+  const byI = Object.fromEntries(sc.items.map((x) => [x.i, x]));
+  let k = 0;
+  for (const e of session.log) {
+    if (e.kind !== 'answer') continue;
+    k += 1;
+    const row = document.createElement('li');
+    row.className = `rv ${e.correct ? 'rv-ok' : 'rv-no'}`;
+    const mark = document.createElement('span');
+    mark.className = 'rv-mark';
+    mark.textContent = e.correct ? '○' : '✕';
+    mark.setAttribute('aria-label', e.correct ? T.score.right : T.score.wrong);
+    const q = document.createElement('span');
+    q.className = 'rv-q';
+    q.append(reviewPrompt(e));
+    row.append(mark, q);
+    if (byI[e.i]?.fast) {
+      const f = document.createElement('span');
+      f.className = 'rv-fast';
+      f.textContent = T.score.fastTag;
+      row.append(f);
+    }
+    if (!e.correct) {
+      const ans = answerText(e);
+      if (ans) {
+        const a = document.createElement('div');
+        a.className = 'rv-ans';
+        a.append(document.createTextNode(`${T.score.answer}: `), ans);
+        row.append(a);
+      }
+    }
+    list.append(row);
+  }
+  $('review-title').hidden = k === 0;
+}
+
+/** 돌아보기의 물음 글(한 줄) */
+function reviewPrompt(e) {
+  if (e.gen === 'bank') {
+    const q = runCtx.bank?.byId?.[e.bank];
+    return q ? bankText(q.text) : document.createTextNode(T.score.bookItem);
+  }
+  const G = T.gens[e.gen];
+  if (!G) return document.createTextNode(e.gen);
+  return render(G.title ?? G.variants?.[e.params?.variant] ?? G.prompt, e.params ?? {});
+}
+
+/** 바른 답을 글로(앱이 바른 답을 아는 틀만. 모르면 null) */
+function answerText(e) {
+  if (e.gen === 'bank') {
+    const q = runCtx.bank?.byId?.[e.bank];
+    const a = q?.answer;
+    return a == null ? null : document.createTextNode(Array.isArray(a) ? a.join(', ') : String(a));
+  }
+  const g = GENS[e.gen];
+  const G = T.gens[e.gen];
+  const p = e.params ?? {};
+  let R = null;
+  try {
+    R = rightAnswer({ gen: e.gen, params: p });
+  } catch {
+    R = null; // 바른 답을 글로 만들 수 없는 틀은 보이지 않는다
+  }
+  if (!R || !G || !g) return null;
+  const unit = p.unitName ?? G.unit ?? '';
+  const view = g.view;
+  const span = document.createElement('span');
+  if ('x' in R && R.x != null) span.textContent = `${R.x}${unit ? ` ${unit}` : ''}`;
+  else if ('text' in R && R.text != null) span.textContent = R.text;
+  else if (view === 'figtext' && Number.isInteger(R.choice)) span.append(render(G.options[p.options[R.choice].key], { ...p, ...p.options[R.choice] }));
+  else if (view === 'figmulti' && Array.isArray(R.picked)) span.append(render(R.picked.map((i) => G.options[p.options[i].key]).join(', '), p));
+  else if (view === 'twotier' && Number.isInteger(R.answer) && p.answers && G.answers) {
+    span.append(render(G.answers[p.answers[R.answer]], p), document.createTextNode(' — '), render(G.reasons[p.reasons[R.reason]], p));
+  } else if (Array.isArray(R.vals)) span.textContent = R.vals.join(', ');
+  else if (R.n != null && R.d != null) span.append(mixedEl(R.w ?? 0, R.n, R.d));
+  else if (typeof R.choice === 'string' && T.boards[R.choice]) span.textContent = T.boards[R.choice]; // 왼쪽이 커요·같아요·오른쪽이 커요
+  else if (Number.isInteger(R.choice) && p.options?.[R.choice]?.d) {
+    const o = p.options[R.choice];
+    span.append(mixedEl(o.w ?? 0, o.n, o.d));
+  } else if (Number.isInteger(R.tick) && /^(nl-|equiv-nl)/.test(e.gen) && (p.L ?? p.d)) {
+    const D = p.L ?? p.d;
+    span.append(mixedEl(Math.floor(R.tick / D), R.tick % D, D));
+  } else return null;
+  return span;
 }
 
 // ---- 아이 지도 ----

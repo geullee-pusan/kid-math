@@ -28,6 +28,7 @@
       <main class="home-main">
         <button id="start" class="btn primary huge" type="button" data-t="home.start"></button>
         <p id="home-done" class="home-done" data-t="home.doneToday" hidden></p>
+        <p id="home-score" class="home-score" hidden></p>
         <button id="open-progress" class="btn big" type="button" data-t="home.progress"></button>
         <button id="open-map" class="btn big" type="button" data-t="home.map"></button>
       </main>
@@ -122,6 +123,17 @@
         </div>
       </div>
       <main class="end-main">
+        <section class="panel score-card">
+          <h2 data-t="score.title"></h2>
+          <p id="score-points" class="score-points"></p>
+          <p id="score-parts" class="score-parts"></p>
+          <p id="score-rule" class="score-rule"></p>
+          <p id="score-total" class="score-total" hidden></p>
+        </section>
+        <section class="panel">
+          <h2 id="review-title" data-t="score.reviewTitle"></h2>
+          <ol id="review" class="review"></ol>
+        </section>
         <section class="panel">
           <h2 data-t="end.title"></h2>
           <div id="pieces" class="pieces"></div>

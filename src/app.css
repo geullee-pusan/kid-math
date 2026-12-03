@@ -571,3 +571,19 @@ a.btn {
 /* 오늘은 여기까지(2026-12-03) */
 .done-today { margin: 14px 0 6px; font-weight: 600; color: var(--bar); }
 .home-done { margin: 10px 0 0; font-size: 16px; color: var(--muted); text-align: center; max-width: 420px; }
+
+/* 점수와 돌아보기(2026-12-03) */
+.score-card { text-align: center; }
+.score-points { font-size: 40px; font-weight: 800; color: var(--bar); margin: 4px 0; }
+.score-parts { color: var(--muted); margin: 0; }
+.score-rule { margin: 8px 0 0; font-size: 16px; }
+.score-total { margin: 8px 0 0; font-weight: 700; }
+.home-score { margin: 8px 0 0; font-weight: 700; color: var(--bar); text-align: center; }
+.review { list-style: decimal; padding-left: 28px; margin: 0; }
+.rv { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rv-mark { display: inline-block; width: 1.6em; font-weight: 800; }
+.rv-ok .rv-mark { color: var(--good); }
+.rv-no .rv-mark { color: #d85a30; }
+.rv-q { font-size: 16px; }
+.rv-fast { margin-left: 8px; font-size: 13px; padding: 1px 6px; border-radius: 6px; background: #fff3bf; color: #7c6400; }
+.rv-ans { margin: 4px 0 0 1.6em; font-size: 15px; color: var(--muted); }
