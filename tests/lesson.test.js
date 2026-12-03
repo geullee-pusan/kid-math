@@ -89,7 +89,7 @@ test('한 판에 강의는 하나, 정규 자리는 여전히 판 길이를 넘�
     const lessons = new Set(s.log.filter((x) => x.lessonStep).map((x) => x.lessonKey));
     assert.ok(lessons.size <= 1, `판 ${seed}: 강의 ${lessons.size}개`);
     const regular = s.log.filter((x) => !x.lessonStep && x.slot !== 'probe');
-    assert.ok(regular.length <= RULES.maxItems, `판 ${seed}: 정규 ${regular.length}`);
+    assert.ok(regular.length <= RULES.capItems, `판 ${seed}: 정규 ${regular.length}`);
     assert.ok(s.log.filter((x) => x.slot === 'probe').length <= LESSON.maxProbes);
   }
 });
@@ -124,7 +124,8 @@ test('찍기처럼 빠른 오답과 버릇 덫의 오답은 가르치지 않는�
   assert.equal(s.probe, null, '빠른 오답 뒤에 다시 재지 않는다');
   // 덫: 덫 칸의 오답은 다시 재기를 부르지 않는다
   let t = createSession(ctx, 9, buildState([], ctx, DAY0));
-  t = play(t, (x) => (x.slot === 'trap' ? 'wrong' : 'right'));
+  // 걸린 시간을 모르는 판(옛 길이 11): 판이 길어지면 다른 문항이 그 버릇을 덮어 덫 칸이 따로 나오지 않을 수 있다
+  t = play(t, (x) => (x.slot === 'trap' ? 'wrong' : 'right'), {});
   const trapAt = t.log.findIndex((x) => x.slot === 'trap');
   assert.ok(trapAt >= 0);
   assert.ok(!t.log.slice(trapAt + 1).some((x) => x.slot === 'probe'));
@@ -250,4 +251,35 @@ test('강의가 있는 칸은 모두 "다른 꼴 확인" 단계를 가진다(같
     assert.ok(L.steps.includes('check'), `${k}: 다른 꼴 확인이 없다`);
     assert.notEqual(L.other, L.gen, k);
   }
+});
+
+test('판 길이는 시간으로: 빨리 풀면 문항이 늘고(많아야 capItems), 천천히 풀면 줄고(적어도 minItems), 시간을 모르면 옛 길이', () => {
+  const regular = (meta) => {
+    let s = createSession(ctx, 21, buildState([], ctx, DAY0));
+    s = play(s, () => 'right', meta);
+    return s.log.filter((x) => !x.lessonStep && x.slot !== 'probe').length;
+  };
+  const fast = regular({ ms: 10000, edits: 1 }); // 빨리 푸는 아이(문항당 10초)
+  const slow = regular({ ms: 120000, edits: 1 });
+  const unknown = regular({});
+  assert.ok(fast > RULES.maxItems && fast <= RULES.capItems + 1, `빠름 ${fast}`);
+  assert.ok(slow >= RULES.minItems && slow <= RULES.minItems + 1, `느림 ${slow}`);
+  assert.ok(unknown >= RULES.minItems && unknown <= RULES.maxItems + 1, `모름 ${unknown}`);
+  // 자리를 비운 시간(한 문항 10분)은 잘라서 센다: 판이 바로 끝나지 않는다
+  assert.ok(regular({ ms: 600000 }) >= RULES.minItems);
+});
+
+test('잘 풀고 있으면 판의 뒤쪽이 깊이 쪽(낯선 꼴·까닭)으로 기운다', async () => {
+  const { deepMode } = await import('../src/core/session.js');
+  let s = createSession(ctx, 5, buildState([], ctx, DAY0));
+  s = play(s, () => 'right', { ms: 10000 });
+  assert.ok(deepMode(s), '다 맞히면 깊이 쪽');
+  const own = s.log.filter((x) => x.kind === 'answer' && !x.lessonStep);
+  const late = own.slice(RULES.deepAfter);
+  const early = own.slice(0, RULES.deepAfter);
+  const deepShare = (list) => list.filter((x) => ['낯선 꼴', '까닭'].includes(x.face)).length / Math.max(1, list.length);
+  assert.ok(deepShare(late) >= deepShare(early), `뒤쪽 ${deepShare(late).toFixed(2)} / 앞쪽 ${deepShare(early).toFixed(2)}`);
+  let w = createSession(ctx, 5, buildState([], ctx, DAY0));
+  w = play(w, () => 'wrong', { ms: 10000 });
+  assert.ok(!deepMode(w), '다 틀리면 깊이 쪽이 아니다');
 });

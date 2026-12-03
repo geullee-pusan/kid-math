@@ -31,8 +31,18 @@ import { createRng, seedFrom } from './rng.js';
 
 /** 판의 규칙. 모두 임시 */
 export const RULES = {
-  maxItems: 11, // 몸풀기를 빼고 한 판에 내는 문항 수(설계 2.5절 10~12)
-  minItems: 10, // 이만큼 낸 뒤에는 같은 틀을 되풀이할 칸밖에 없으면 판을 끝낸다(같은 꼴 되풀이 막기)
+  maxItems: 11, // (옛 기준) 문항 수로 끝내던 때의 한 판. 지금은 시간으로 끝낸다(아래 targetMs). 공부하기 판과 시험의 기준으로 남긴다
+  minItems: 10, // 정규 문항은 적어도 이만큼(빨리 끝나도). 같은 틀을 되풀이할 칸밖에 없으면 이 뒤에 판을 끝낸다
+  // 판 길이는 시간으로 정한다(2026-12-03 부모 승인: 설계는 한 번 10~15분이다. 빨리 푸는 아이에게 11문항은 몇 분이면 끝난다)
+  targetMs: 12 * 60 * 1000, // 한 판의 목표 시간
+  capItems: 30, // 아주 빨리 풀어도 정규 문항은 이만큼까지
+  assumeMs: 66000, // 걸린 시간을 모를 때(옛 기록, 가상 학생) 한 문항에 드는 시간으로 본다. 12분 ÷ 66초 ≈ 11문항(옛 판 길이와 같다)
+  clampMs: [2000, 180000], // 한 문항의 시간은 이 안으로 자른다(자리를 비운 시간을 판 길이에 넣지 않는다)
+  // 깊이 쪽(2026-12-03): 이 판에서 맞힌 비율이 높으면 판의 뒤쪽을 심화 사다리(문제은행 깊이 3~4)와 낯선 꼴로 채운다
+  deepAfter: 6, // 이만큼 답한 뒤부터 본다
+  deepRate: 0.8, // 이 판에서 맞힌 비율이 이만큼 이상이면 깊이 쪽
+  deepLadder: 8, // 깊이 쪽일 때 심화 사다리 문항은 판에 이만큼까지(평소 칸의 몫 3을 넘어)
+  deepFaceBonus: 0.3, // 깊이 쪽일 때 탐색 칸에서 낯선 꼴·까닭 면에 더하는 점수
   quota: { review: 2, return: 2, fix: 3, root: 2, course: 4, ladder: 3, trap: 1 }, // 칸마다 많아야 이만큼. 탐색은 남은 자리를 채운다
   band: [0.6, 0.85], // 예상 정답률 띠(17.2절 흥미 규칙)
   maxPerPiece: 2, // 한 판에서 같은 조각을 묻는 최대 횟수(미룬 것은 세지 않는다)
@@ -70,6 +80,7 @@ export function createSession(ctx, seed, start, opts = {}) {
     probe: null, // 다른 꼴로 한 번 더 잴 칸 { key, gen }
     probes: 0,
     extra: 0, // 강의 단계 수(판 길이에 더한다)
+    elapsed: 0, // 이 판에서 쓴 시간(ms, 문항마다 잘라 더함). 판 길이를 정한다
     bankSeen: { ...(start?.bankSeen ?? {}) },
     ladder: { ...(start?.ladder ?? {}) },
     ladderStop: {},
@@ -84,7 +95,29 @@ export function createSession(ctx, seed, start, opts = {}) {
   };
 }
 
-const total = (state) => RULES.maxItems + (state.warm ? 1 : 0) + (state.extra ?? 0);
+/**
+ * 이 판의 예상 문항 수(정규 + 강의 단계). 시간으로 끝낸다: 지금까지 쓴 시간과 이 판의 한 문항 평균 시간으로
+ * 목표 시간(targetMs)까지 남은 문항 수를 어림한다. 정규 문항은 minItems ~ capItems.
+ * 공부하기 판은 강의만 하므로 쓰지 않는다. 걸린 시간을 모르면 assumeMs로 본다(가상 학생은 옛 판 길이 11과 같다).
+ */
+function total(state) {
+  const extra = (state.warm ? 1 : 0) + (state.extra ?? 0);
+  const elapsed = state.elapsed ?? 0;
+  const avg = state.n > 0 ? Math.max(RULES.clampMs[0], elapsed / state.n) : RULES.assumeMs;
+  const more = Math.ceil(Math.max(0, RULES.targetMs - elapsed) / avg);
+  const base = Math.max(RULES.minItems + extra, Math.min(RULES.capItems + extra, state.n + more));
+  // 시간이 다 돼도 아직 나오지 않은 버릇 덫 자리는 남긴다(덫 칸은 판마다 하나)
+  return Math.max(base, state.n + trapReserve(state));
+}
+/** 한 문항에 쓴 시간(잘라서). 모르면 assumeMs */
+function spent(ms) {
+  return Number.isFinite(ms) ? Math.min(RULES.clampMs[1], Math.max(RULES.clampMs[0], ms)) : RULES.assumeMs;
+}
+/** 깊이 쪽인가: 이 판의 정규 답(강의 안의 답은 빼고)이 deepAfter개 이상이고 맞힌 비율이 deepRate 이상 */
+export function deepMode(state) {
+  const own = state.log.filter((x) => x.kind === 'answer' && !x.lessonStep && x.slot !== 'easy');
+  return own.length >= RULES.deepAfter && own.filter((x) => x.correct).length / own.length >= RULES.deepRate;
+}
 /** 보완 꾸러미도 강의 하나로 친다 */
 const lessonBlocked = (state) => state.lessonUsed || !!state.fix;
 
@@ -298,6 +331,7 @@ function pick(ctx, state, slot) {
         const up = list.filter((x) => isUpFrontier(ctx, state, x));
         if (up.length) return { ...up.sort((a, b) => b.info - a.info || a.key.localeCompare(b.key))[0], up: true };
       }
+      if (deepMode(state)) for (const x of list) if (x.face === '낯선 꼴' || x.face === '까닭') x.score += RULES.deepFaceBonus;
       return list.sort(byScore)[0] ?? null;
     }
     case 'trap': {
@@ -500,6 +534,11 @@ export function nextItem(ctx, state) {
     const c = easyPick(ctx, state);
     if (c) return build(ctx, state, c, 'easy', rng, id);
   }
+  // 깊이 쪽: 이 판을 잘 풀고 있으면 심화 사다리를 다시 연다(평소 칸 차례에서는 사다리 몫 3을 쓰면 지나간다)
+  if (deepMode(state) && state.n < seats && (state.served.ladder ?? 0) < RULES.deepLadder && state.stage >= SLOTS.indexOf('ladder')) {
+    const c = pick(ctx, state, 'ladder');
+    if (c) return Object.assign(build(ctx, state, c, 'ladder', rng, id), { deep: true });
+  }
   for (let i = state.stage; i < SLOTS.length; i++) {
     const slot = SLOTS[i];
     if (slot !== 'trap' && state.n >= seats) continue;
@@ -541,6 +580,7 @@ function extra(item) {
     ...(item.gen === 'bank' ? { bank: item.bank, depth: item.depth, eta: item.eta } : {}),
     ...(item.step ? { step: item.step } : {}),
     ...(item.rootOf ? { rootOf: item.rootOf } : {}),
+    ...(item.deep ? { deep: true } : {}),
     ...(item.lessonStep ? { lessonStep: item.lessonStep, lessonOrigin: item.lessonOrigin, lessonKey: item.lessonKey ?? null } : {}),
   };
 }
@@ -558,6 +598,7 @@ export function answer(ctx, state, item, response, meta = {}) {
     ...extra(item),
     ...meta,
   });
+  s.elapsed = (s.elapsed ?? 0) + spent(meta.ms);
   after(s, item);
   if (item.piece) {
     const key = cellKey(item.piece, item.face);
@@ -621,6 +662,7 @@ function openLesson(ctx, s, key, origin, mistake) {
 export function lessonChoose(ctx, state, item, wantExplain, meta = {}) {
   const s = structuredClone(state);
   s.log.push({ kind: 'choice', i: state.n, id: item.id, gen: item.gen, params: item.params, piece: item.piece ?? null, face: item.face ?? null, slot: item.slot ?? null, choice: wantExplain ? 'explain' : 'skip', ...extra(item), ...meta });
+  s.elapsed = (s.elapsed ?? 0) + spent(meta.ms);
   after(s, item);
   if (s.lesson) applyChoice(s.lesson, wantExplain);
   return s;
@@ -635,6 +677,7 @@ export function seen(ctx, state, item, meta = {}) {
     ...extra(item),
     ...meta,
   });
+  s.elapsed = (s.elapsed ?? 0) + spent(meta.ms);
   after(s, item);
   return s;
 }
@@ -648,6 +691,7 @@ export function defer(ctx, state, item, reason = null, meta = {}) {
     ...extra(item),
     ...meta,
   });
+  s.elapsed = (s.elapsed ?? 0) + spent(meta.ms);
   after(s, item);
   if (item.piece) {
     const key = cellKey(item.piece, item.face);

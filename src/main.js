@@ -16,7 +16,7 @@ import { withBank } from './core/bank.js';
 import { createRng } from './core/rng.js';
 import { makeContext } from './core/mapdata.js';
 import { buildState, dayOf, touchedProbs } from './core/state.js';
-import { answer, createSession, defer, lessonChoose, nextItem, seen, summary } from './core/session.js';
+import { RULES, answer, createSession, defer, lessonChoose, nextItem, seen, summary } from './core/session.js';
 import { studyOptions } from './core/lesson.js';
 import { lessonPic } from './ui/lesson-pics.js';
 import { drawKidMap, faceChips } from './ui/kidmap.js';
@@ -109,7 +109,10 @@ function persist(ended = false) {
 function home() {
   if (reloadIfWaiting()) return; // 새 판이 받아져 있으면 처음 화면에서 다시 읽는다
   show('home');
-  talk.home.say(T.home.lines.join(' '));
+  // 오늘 판을 이미 끝냈으면 알려 준다(막지는 않는다): 짧게 여러 번보다 하루 한 판이 잘 남는다(간격 두기)
+  const doneToday = loadSessions().some((s) => s?.endedAt && dayOf(s.endedAt) === today() && (s.log?.filter((x) => x.kind === 'answer').length ?? 0) >= RULES.minItems);
+  $('home-done').hidden = !doneToday;
+  talk.home.say([...T.home.lines, doneToday ? T.home.doneToday : ''].filter(Boolean).join(' '));
 }
 
 let starting = false;
@@ -691,7 +694,7 @@ function finish() {
   $('why-title').hidden = sum.whys.length === 0;
   $('next-name').textContent = sum.next ? ctx.pieces[sum.next].name : '';
   $('next').hidden = !sum.next;
-  talk.end.say(T.end.line);
+  talk.end.say([T.end.line, T.end.done].join(' '));
 }
 
 // ---- 아이 지도 ----
