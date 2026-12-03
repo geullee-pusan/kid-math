@@ -7105,6 +7105,30 @@
   "tri-third-text": {
    "piece": "ma-tri-sum",
    "face": "절차"
+  },
+  "why-iso-equi-always": {
+   "piece": "gt-iso-equi",
+   "face": "까닭"
+  },
+  "why-tilted-square": {
+   "piece": "gq-relations",
+   "face": "까닭"
+  },
+  "why-quad-split": {
+   "piece": "ma-quad-sum",
+   "face": "까닭"
+  },
+  "why-angle-same": {
+   "piece": "ma-compare",
+   "face": "까닭"
+  },
+  "why-two-obtuse": {
+   "piece": "gt-acute-obtuse",
+   "face": "까닭"
+  },
+  "why-rect-regular": {
+   "piece": "gp-polygon",
+   "face": "까닭"
   }
  }
 }

@@ -18,7 +18,7 @@ const T = JSON.parse(readFileSync(new URL('../src/content/explore.json', import.
 const MAP = JSON.parse(readFileSync(new URL('../src/content/map.json', import.meta.url), 'utf8'));
 
 test('도형 틀은 GENS에 있고, 화면 글과 지도 대응이 다 있다', () => {
-  assert.equal(NAMES.length, 33);
+  assert.equal(NAMES.length, 39);
   for (const g of NAMES) {
     assert.ok(GENS[g], g);
     assert.equal(GENS[g].unit, null);
@@ -150,4 +150,15 @@ test('끌어 대는 각도기: 각이 판 안에 들어가고, 맞춤 오차를 
     // 맞추지 않았어도 바른 수를 적으면 맞음(어림이나 다른 방법으로 잴 수도 있다)
     assert.equal(grade('protractor-measure', p, { x: p.a, center: 80, rotErr: 30 }).correct, true);
   });
+});
+
+test('변의 길이를 견주는 각 문항은 두 각을 한 그림에(같은 비율로) 그린다', () => {
+  for (const g of ['why-angle-arm', 'why-angle-same']) {
+    each(g, (p) => {
+      assert.equal(p.figs.length, 1, `${g}: 그림을 따로 그리면 각자 줄어 변의 길이 차가 사라진다`);
+      const [f] = p.figs;
+      const lens = f.segs.map((s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]));
+      assert.ok(Math.max(...lens) / Math.min(...lens) > 2, `${g}: 긴 변과 짧은 변의 차가 보여야 한다`);
+    });
+  }
 });

@@ -127,6 +127,31 @@ function triAngles(rng, kind) {
 const triPts = (ang, rot) => rotate(triangle(ang[0], ang[1]), rot);
 const kindOf = (ang) => (ang.includes(90) ? 'right' : ang.some((x) => x > 90) ? 'obtuse' : 'acute');
 
+/**
+ * 두 각을 한 그림에(같은 비율로) 나란히. 각마다 { deg, L, name, turn } — 변의 길이를 견주는 문항이라 그림마다 따로 줄이면 안 된다
+ * 이름은 꼭짓점 아래에 둔다
+ */
+function twoAngles(list) {
+  const segs = [];
+  const angles = [];
+  const pts = [];
+  const labels = [];
+  let x0 = 0;
+  for (const { deg, L, name, turn = 0 } of list) {
+    const [c, s] = e(turn);
+    const tr = ([x, y]) => [r2(x0 + x * c - y * s), r2(x * s + y * c)];
+    const V = tr([0, 0]);
+    const A = tr([L, 0]);
+    const B = tr([L * Math.cos(rad(deg)), L * Math.sin(rad(deg))]);
+    segs.push({ a: V, b: A }, { a: V, b: B });
+    angles.push({ v: V, from: A, to: B, r: 0.6 });
+    labels.push({ at: [V[0], r2(V[1] - 0.75)], text: name });
+    pts.push(V);
+    x0 += Math.max(L, L * Math.cos(rad(deg))) + 2;
+  }
+  return { kind: 'shape', pts, path: false, segs, angles, labels };
+}
+
 export const GEO_GENS = {
   // ---- 삼각형: 세 각을 보고 예각·직각·둔각삼각형 ----
   'tri-kind-angles': {
@@ -640,16 +665,10 @@ export const GEO_GENS = {
     make(rng) {
       const small = randInt(rng, 6, 9) * 5;
       const big = small + randInt(rng, 3, 6) * 5;
-      const arm = (deg, L, name) => {
-        const O = [0, 0];
-        const A = [L, 0];
-        const B = [r2(L * Math.cos(rad(deg))), r2(L * Math.sin(rad(deg)))];
-        return { kind: 'shape', pts: [A, O, B], closed: false, fill: false, angles: [{ at: 1, r: 0.6 }], names: [null, name, null] };
-      };
       const longFirst = rng() < 0.5;
-      const ga = arm(small, 6, '가');
-      const gb = arm(big, 2.6, '나');
-      return { small, big, figs: longFirst ? [ga, gb] : [gb, ga], answers: ANS3(rng), reasons: shuffle(rng, ['ok', 'angle-size-by-arm-length', 'area', 'vague']) };
+      const ga = { deg: small, L: 6, name: '가' };
+      const gb = { deg: big, L: 2.6, name: '나' };
+      return { small, big, figs: [twoAngles(longFirst ? [ga, gb] : [gb, ga])], answers: ANS3(rng), reasons: shuffle(rng, ['ok', 'angle-size-by-arm-length', 'area', 'vague']) };
     },
     right: (p) => ({ answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') }),
     wrongs: (p) => [{ r: { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('angle-size-by-arm-length') }, tags: ['angle-size-by-arm-length'] }],
@@ -838,6 +857,109 @@ export const GEO_GENS = {
     wrongs: (p) => [{ r: { x: 360 - p.a - p.b }, tags: ['angle-sum-rule-misapplied'] }],
     grade: numGrade((p) => p.x, (p) => [[360 - p.a - p.b, 'angle-sum-rule-misapplied'], [180 - p.a, 'subtract-one-only'], [180 - p.b, 'subtract-one-only']]),
   },
+
+  // ---- 까닭 칸의 둘째 틀(2026-12-03): 도형 까닭 강의의 "다른 꼴 확인" ----
+  // 정삼각형·이등변삼각형: "항상·가끔·절대"
+  'why-iso-equi-always': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const variant = rng() < 0.5 ? 'equi-is-iso' : 'iso-is-equi';
+      return { variant, answers: shuffle(rng, ['always', 'sometimes', 'never']), reasons: shuffle(rng, ['ok-all', 'ok-some', 'class-inclusion-rejected', 'look']) };
+    },
+    right: (p) => (p.variant === 'equi-is-iso' ? { answer: p.answers.indexOf('always'), reason: p.reasons.indexOf('ok-all') } : { answer: p.answers.indexOf('sometimes'), reason: p.reasons.indexOf('ok-some') }),
+    wrongs: (p) => (p.variant === 'equi-is-iso' ? [{ r: { answer: p.answers.indexOf('never'), reason: p.reasons.indexOf('class-inclusion-rejected') }, tags: ['class-inclusion-rejected'] }] : [{ r: { answer: p.answers.indexOf('always'), reason: p.reasons.indexOf('ok-all') }, tags: ['class-inclusion-reversed'] }]),
+    grade: (p, r) =>
+      p.variant === 'equi-is-iso'
+        ? gradeTwoTier(p, r, { right: 'always', good: ['ok-all'], wrongTags: { never: 'class-inclusion-rejected', sometimes: 'class-inclusion-rejected' } })
+        : gradeTwoTier(p, r, { right: 'sometimes', good: ['ok-some'], wrongTags: { always: 'class-inclusion-reversed', never: 'class-inclusion-rejected' } }),
+  },
+
+  // 사각형의 관계: 45° 돌려 놓은 정사각형을 "마름모지 정사각형이 아니다"라고 한 친구
+  'why-tilted-square': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const pts = rotate([[0, 0], [4, 0], [4, 4], [0, 4]], 45 + pickOne(rng, [0, 0, 5, -5]));
+      return {
+        fig: { kind: 'shape', pts, angles: [0, 1, 2, 3].map((at) => ({ at, right: true })), ticks: [[0, 1, 1], [1, 2, 1], [2, 3, 1], [3, 0, 1]] },
+        answers: ANS3(rng),
+        reasons: shuffle(rng, ['ok', 'shape-orientation-prototype', 'class-inclusion-rejected', 'vague']),
+      };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('shape-orientation-prototype') }, tags: ['shape-orientation-prototype'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'wrong', wrongTags: { right: 'shape-orientation-prototype' } }),
+  },
+
+  // 사각형 네 각의 합: 대각선 하나로 나누기
+  'why-quad-split': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const al = pickOne(rng, [[80, 105, 75, 100], [95, 70, 110, 85], [70, 120, 80, 90]]);
+      const pts = quadFromAngles(al) ?? [[0, 0], [6, 0], [6, 4], [0, 4]];
+      const q = rotate(pts, pickOne(rng, [0, 15, -20]));
+      return { fig: { kind: 'shape', pts: q, segs: [{ a: q[0], b: q[2], dash: true }] }, answers: shuffle(rng, ['360', '720', '180']), reasons: shuffle(rng, ['ok', 'four-triangles', 'size', 'vague']) };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('360'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('720'), reason: p.reasons.indexOf('four-triangles') }, tags: ['angle-sum-rule-misapplied'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: '360', wrongTags: { 720: 'angle-sum-rule-misapplied', 180: 'angle-sum-rule-misapplied' } }),
+  },
+
+  // 각의 크기: 크기는 같고 변의 길이만 다른 두 각
+  'why-angle-same': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const deg = randInt(rng, 7, 24) * 5;
+      const longFirst = rng() < 0.5;
+      const ga = { deg, L: 6, name: '가' };
+      const gb = { deg, L: 2.6, name: '나', turn: pickOne(rng, [20, 40, -15]) };
+      return { deg, figs: [twoAngles(longFirst ? [ga, gb] : [gb, ga])], answers: shuffle(rng, ['same', 'a-big', 'b-big']), reasons: shuffle(rng, ['ok', 'angle-size-by-arm-length', 'area', 'vague']) };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('same'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('a-big'), reason: p.reasons.indexOf('angle-size-by-arm-length') }, tags: ['angle-size-by-arm-length'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'same', wrongTags: { 'a-big': 'angle-size-by-arm-length', 'b-big': 'angle-size-by-arm-length' } }),
+  },
+
+  // 각으로 분류: 둔각이 두 개인 삼각형이 있을까
+  'why-two-obtuse': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.12,
+    cards: [],
+    make(rng) {
+      const variant = rng() < 0.5 ? 'obtuse' : 'right';
+      return { variant, answers: shuffle(rng, ['yes', 'no']), reasons: shuffle(rng, ['ok', 'size', 'look', 'vague']) };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('no'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('yes'), reason: p.reasons.indexOf('size') }, tags: ['angle-sum-rule-misapplied'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'no', wrongTags: { yes: 'angle-sum-rule-misapplied' } }),
+  },
+
+  // 정다각형: 네 각이 모두 같은 직사각형은 정다각형인가
+  'why-rect-regular': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const pts = rotate([[0, 0], [6, 0], [6, 3.4], [0, 3.4]], pickOne(rng, [0, 20, -15]));
+      return { fig: { kind: 'shape', pts, angles: [0, 1, 2, 3].map((at) => ({ at, right: true })), ticks: [[0, 1, 1], [2, 3, 1], [1, 2, 2], [3, 0, 2]] }, answers: ANS3(rng), reasons: shuffle(rng, ['ok', 'angles-only', 'look', 'vague']) };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('angles-only') }, tags: ['regular-sides-only'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'wrong', wrongTags: { right: 'regular-sides-only' } }),
+  },
 };
 
-export { triangle, quadFromAngles, regular, QUAD_NAMES };
+export { triangle, quadFromAngles, regular, twoAngles, QUAD_NAMES };

@@ -88,12 +88,12 @@ function arrows(g, P, A, B, n) {
 }
 
 /**
- * 도형. { pts, closed=true, path?(false면 pts를 잇지 않음), names?, angles?: [{ at, text?, right? }], ticks?: [[i, j, n]], par?: [[i, j, n]],
+ * 도형. { pts, closed=true, path?(false면 pts를 잇지 않음), names?, labels?: [{ at, text }](자리에 글자), angles?: [{ at, text?, right? }], ticks?: [[i, j, n]], par?: [[i, j, n]],
  *   sides?: [{ i, j, text }], segs?: [{ a, b, dash?, text?, name? }], ext?: [{ at, toward }] (변 늘이기), fill? }
  * 점 번호 i는 pts의 차례. segs의 a, b는 좌표.
  */
 export function shape(sp) {
-  const extra = (sp.segs ?? []).flatMap((x) => [x.a, x.b]);
+  const extra = [...(sp.segs ?? []).flatMap((x) => [x.a, x.b]), ...(sp.labels ?? []).map((l) => l.at)];
   const f = frame([...sp.pts, ...extra]);
   const svg = s('svg', { viewBox: `0 0 ${f.w} ${f.h}`, class: 'fig fig-geo', role: 'img' });
   const g = s('g');
@@ -135,6 +135,10 @@ export function shape(sp) {
     if ((m[0] - c[0]) * nrm[0] + (m[1] - c[1]) * nrm[1] < 0) nrm = [-nrm[0], -nrm[1]];
     const [tx, ty] = P([m[0] + nrm[0] * 0.5, m[1] + nrm[1] * 0.5]);
     g.append(s('text', { x: tx, y: ty + 5, class: 'gf-side', 'text-anchor': 'middle' }, x.text));
+  }
+  for (const l of sp.labels ?? []) {
+    const [tx, ty] = P(l.at);
+    g.append(s('text', { x: tx, y: ty + 6, class: 'gf-name', 'text-anchor': 'middle' }, l.text));
   }
   (sp.names ?? []).forEach((nm, i) => {
     if (!nm) return;
