@@ -7129,6 +7129,30 @@
   "why-rect-regular": {
    "piece": "gp-polygon",
    "face": "까닭"
+  },
+  "bar-read-ends": {
+   "piece": "db-bar-read",
+   "face": "그림"
+  },
+  "picto-diff": {
+   "piece": "dp-picto-read",
+   "face": "절차"
+  },
+  "line-change-amount": {
+   "piece": "dl-line-change",
+   "face": "그림"
+  },
+  "why-equal-balance": {
+   "piece": "pe-equal-meaning",
+   "face": "까닭"
+  },
+  "why-calc-mult": {
+   "piece": "pc-calc-pattern",
+   "face": "까닭"
+  },
+  "why-line-between": {
+   "piece": "di-choose-graph",
+   "face": "까닭"
   }
  }
 }

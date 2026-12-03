@@ -16,7 +16,7 @@ const grade = (gen, p, r) => gradeItem({ gen, params: p }, r);
 const T = JSON.parse(readFileSync(new URL('../src/content/explore.json', import.meta.url), 'utf8'));
 
 test('자료·규칙 틀은 GENS에 있고 unit이 없으며 화면 글이 다 있다', () => {
-  assert.equal(NAMES.length, 20);
+  assert.equal(NAMES.length, 26);
   for (const g of NAMES) {
     assert.ok(GENS[g], g);
     assert.equal(GENS[g].unit, null, g);

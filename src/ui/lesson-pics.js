@@ -10,10 +10,12 @@
 //   { kind: 'dots', n, groups?, on, label? }        구슬 n개(groups묶음으로 나눔). 앞에서부터 on개를 칠한다
 //   { kind: 'placetab', rows: ['0.35', '3.5'], from: 0, to: -2, hot?, label? }  자릿값 판(from·to: 10의 지수). hot: 강조할 자리
 //   { kind: 'column', lines: ['0.4', '+ 0.35'], result?, align: 'point'|'right', bad?, label? }  세로셈(소수점 맞추기 / 끝자리 맞추기)
+//   { kind: 'chart', fig: { kind: 'bargraph' | 'linegraph' | 'picto' | 'table' | 'calc' | ... }, label? }   그래프·표·배열(src/ui/charts.js와 같은 꼴)
 //   { kind: 'geo', fig: { kind: 'shape' | 'protractor', ... }, label? }   도형·각도기(src/ui/geo-figs.js와 같은 꼴)
 //   decgrid에 add: '0.25'를 주면 value 뒤에 add만큼 다른 색으로 이어 칠한다. numline에 labels: [1]을 주면 그 눈금에 수를 적는다.
 // 그림은 정보만 담고 장식은 넣지 않는다(검토 2.1절 인지 부하). 글은 그림 옆에 짧게.
 import { GEO_KINDS } from './geo-figs.js';
+import { CHART_KINDS } from './charts.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent = null) => {
@@ -255,10 +257,11 @@ export function lessonPic(pic) {
       return placetab(pic);
     case 'column':
       return column(pic);
-    case 'geo': {
-      // 도형·측정 줄기의 그림(src/ui/geo-figs.js의 꼴을 그대로 쓴다)
-      const box = div('lp-geo');
-      box.append(GEO_KINDS[pic.fig.kind](pic.fig));
+    case 'geo':
+    case 'chart': {
+      // 도형·측정 줄기의 그림(geo-figs.js)과 자료·규칙 줄기의 그래프·표·배열(charts.js)을 문항과 같은 꼴로 그린다
+      const box = div(pic.kind === 'geo' ? 'lp-geo' : 'lp-chart');
+      box.append((pic.kind === 'geo' ? GEO_KINDS : CHART_KINDS)[pic.fig.kind](pic.fig));
       if (pic.label) box.append(div('lp-label', pic.label));
       return box;
     }
@@ -276,4 +279,4 @@ export function lessonPic(pic) {
 }
 
 /** 점검(시험)이 쓰는 그림 꼴 목록 */
-export const PIC_KINDS = ['decgrid', 'numline', 'fracbars', 'bar', 'pie', 'square', 'dots', 'placetab', 'column', 'row', 'geo'];
+export const PIC_KINDS = ['decgrid', 'numline', 'fracbars', 'bar', 'pie', 'square', 'dots', 'placetab', 'column', 'row', 'geo', 'chart'];

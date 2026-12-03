@@ -71,6 +71,7 @@ function gradeDrawn(p, got) {
 }
 
 const SHAPE_KEYS = ['circle', 'tri', 'square', 'diamond'];
+const ANS3 = (rng) => shuffle(rng, ['wrong', 'right', 'unknown']);
 
 /** 자라는 배열의 꼴: n째 모양의 점 줄들과 개수 */
 const GROW = {
@@ -617,6 +618,133 @@ export const DATA_GENS = {
       }
       return { correct, tags };
     },
+  },
+
+  // ---- 둘째 틀(2026-12-03): 자료·규칙 강의의 "다른 꼴 확인" ----
+  // 막대그래프 읽기: 눈금 이름이 0과 맨 위에만 있다. 한 칸의 크기를 먼저 구해야 한다
+  'bar-read-ends': {
+    unit: null,
+    view: 'fignum',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const d = makeBarData(rng, 4);
+      const max = topOf(d.vals, d.sc.step, d.sc.labelEvery);
+      const lines = max / d.sc.step;
+      const at = d.vals.findIndex((v) => v / d.sc.step > 1);
+      return { name: d.cats[at], v: d.vals[at], step: d.sc.step, unitName: d.ds.unit, figs: [{ ...barFig(d), max, labelEvery: lines }] };
+    },
+    right: (p) => ({ x: p.v }),
+    wrongs: (p) => [{ r: { x: p.v / p.step }, tags: ['unit-scale-prototype'] }],
+    grade: numGrade((p) => p.v, (p) => [[p.v / p.step, 'unit-scale-prototype']]),
+  },
+
+  // 그림그래프: 두 곳의 차
+  'picto-diff': {
+    unit: null,
+    view: 'fignum',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      for (;;) {
+        const [big, small] = rng() < 0.7 ? [10, 1] : [100, 10];
+        const ds = big === 100 ? BIG_SET : pickOne(rng, DATA_SETS);
+        const cats = shuffle(rng, ds.cats).slice(0, 4);
+        const counts = cats.map(() => [randInt(rng, 1, 5), randInt(rng, 0, 7)]);
+        const vals = counts.map(([t, o]) => t * big + o * small);
+        const order = vals.map((v, i) => i).sort((a, b) => vals[b] - vals[a]);
+        const [i, j] = [order[0], order[3]];
+        const iconDiff = counts[i][0] + counts[i][1] - (counts[j][0] + counts[j][1]);
+        if (new Set(vals).size < 4 || iconDiff === vals[i] - vals[j] || iconDiff <= 0) continue;
+        return { nameA: cats[i], nameB: cats[j], A: vals[i], B: vals[j], iconDiff, unitName: ds.unit, figs: [{ kind: 'picto', cats, vals, big, small, unit: ds.unit, title: ds.title }] };
+      }
+    },
+    right: (p) => ({ x: p.A - p.B }),
+    wrongs: (p) => [{ r: { x: p.iconDiff }, tags: ['pictogram-key-ignored'] }],
+    grade: numGrade((p) => p.A - p.B, (p) => [[p.iconDiff, 'pictogram-key-ignored'], [p.A, 'how-many-more-as-how-many']]),
+  },
+
+  // 꺾은선그래프: 두 때 사이에 늘어난 양(높이가 아니라 변화)
+  'line-change-amount': {
+    unit: null,
+    view: 'fignum',
+    eta: 0.03,
+    cards: [],
+    make(rng) {
+      const step = 2;
+      const xs = ['1주', '2주', '3주', '4주', '5주'];
+      const vals = [randInt(rng, 2, 5) * step];
+      for (let i = 1; i < 5; i++) vals.push(vals[i - 1] + randInt(rng, 1, 4) * step);
+      const k = randInt(rng, 1, 4);
+      const max = Math.ceil((vals[4] + step) / 10) * 10;
+      return { from: xs[k - 1], to: xs[k], v1: vals[k - 1], v2: vals[k], step, unitName: 'cm', figs: [{ kind: 'linegraph', xs, vals, max, step, labelEvery: 5, unit: 'cm', title: '강낭콩 줄기의 키' }] };
+    },
+    right: (p) => ({ x: p.v2 - p.v1 }),
+    wrongs: (p) => [{ r: { x: p.v2 }, tags: ['slope-height-confusion'] }, { r: { x: (p.v2 - p.v1) / p.step }, tags: ['unit-scale-prototype'] }],
+    grade: numGrade((p) => p.v2 - p.v1, (p) => [[p.v2, 'slope-height-confusion'], [(p.v2 - p.v1) / p.step, 'unit-scale-prototype']]),
+  },
+
+  // 까닭: 8 + 4 = □ + 5에 12를 쓴 친구
+  'why-equal-balance': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      let a;
+      let b;
+      let c;
+      do {
+        a = randInt(rng, 5, 19);
+        b = randInt(rng, 3, 9);
+        c = randInt(rng, 2, 9);
+      } while (a + b - c <= 0 || c === b);
+      return { a, b, c, lhs: a + b, x: a + b - c, answers: ANS3(rng), reasons: shuffle(rng, ['ok', 'equals-as-do-something', 'visible-numbers-operation', 'vague']) };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('equals-as-do-something') }, tags: ['equals-as-do-something'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'wrong', wrongTags: { right: 'equals-as-do-something' } }),
+  },
+
+  // 까닭: 곱하는 수가 2배가 되면 곱은?
+  'why-calc-mult': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const a = randInt(rng, 11, 25);
+      const m = randInt(rng, 2, 4);
+      const lines = [m, 2 * m, 4 * m].map((k) => `${a} × ${k} = ${a * k}`);
+      return { a, m, figs: [{ kind: 'calc', lines }], answers: shuffle(rng, ['double', 'plus', 'same']), reasons: shuffle(rng, ['ok', 'add-same', 'one-addend', 'vague']) };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('double'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('plus'), reason: p.reasons.indexOf('add-same') }, tags: ['add-for-multiply'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'double', wrongTags: { plus: 'add-for-multiply', same: 'calc-pattern-guess' } }),
+  },
+
+  // 까닭: 반별 학생 수를 꺾은선으로 잇고 "두 반 사이의 값"을 말한 친구
+  'why-line-between': {
+    unit: null,
+    view: 'twotier',
+    eta: 0.08,
+    cards: [],
+    make(rng) {
+      const cats = ['1반', '2반', '3반', '4반'];
+      const vals = distinctVals(rng, 4, 2, 9, 14);
+      const k = randInt(rng, 0, 2);
+      return {
+        a: cats[k],
+        b: cats[k + 1],
+        mid: (vals[k] + vals[k + 1]) / 2,
+        figs: [{ kind: 'linegraph', xs: cats, vals, max: 30, step: 2, labelEvery: 5, unit: '명', title: '반별 안경을 쓴 학생 수' }],
+        answers: ANS3(rng),
+        reasons: shuffle(rng, ['ok', 'graph-as-picture', 'look', 'vague']),
+      };
+    },
+    right: (p) => ({ answer: p.answers.indexOf('wrong'), reason: p.reasons.indexOf('ok') }),
+    wrongs: (p) => [{ r: { answer: p.answers.indexOf('right'), reason: p.reasons.indexOf('graph-as-picture') }, tags: ['graph-type-mismatch'] }],
+    grade: (p, r) => gradeTwoTier(p, r, { right: 'wrong', wrongTags: { right: 'graph-type-mismatch' } }),
   },
 };
 
