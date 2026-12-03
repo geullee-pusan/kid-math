@@ -32,6 +32,20 @@ export function firstDay(first) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : BANK.defaultDay;
 }
 
+/**
+ * 다시 낼 날을 셀 때 쓰는 첫 풀이 날: 풀었을 수 있는 가장 늦은 날.
+ * 날까지 적혔으면 그날, 달까지만 적혔으면("2026-10", "2026-09 이전(추정)") 그 달 마지막 날, 없으면 2026-12-01.
+ * 근거의 날짜(firstDay)는 그대로 두고 28일 규칙에만 쓴다.
+ */
+export function serveDay(first) {
+  const s = String(first?.date ?? '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = /^(\d{4})-(\d{2})(?!\d)/.exec(s);
+  if (!m) return BANK.defaultDay;
+  const last = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).toISOString().slice(0, 10);
+  return last < BANK.defaultDay ? last : BANK.defaultDay;
+}
+
 function daysBetween(a, b) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 }
@@ -256,7 +270,7 @@ export function makeBank(files,{ figures = null, loadedAt = null } = {}) {
         piece: raw.piece ?? null,
         face: raw.pieceFace ?? null,
         habits: [...(raw.habits ?? [])],
-        first: raw.first ? { result: raw.first.result ?? null, day: firstDay(raw.first) } : null,
+        first: raw.first ? { result: raw.first.result ?? null, day: firstDay(raw.first), until: serveDay(raw.first) } : null,
       };
       it.spec = answerSpec(it);
       it.eta = etaOf(it);
@@ -280,7 +294,7 @@ export function withBank(ctx, bank) {
  */
 export function canServe(item, today, lastSeen = null) {
   if (!item?.servable) return false;
-  const days = [item.first ? item.first.day : null, lastSeen].filter(Boolean);
+  const days = [item.first ? item.first.until ?? item.first.day : null, lastSeen].filter(Boolean);
   return days.every((d) => daysBetween(d, today) >= BANK.repeatDays);
 }
 

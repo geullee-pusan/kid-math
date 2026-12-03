@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { BANK, answerSpec, bookEvidence, canServe, firstDay, gradeBank, makeBank, withBank } from '../src/core/bank.js';
+import { BANK, answerSpec, bookEvidence, canServe, firstDay, gradeBank, makeBank, serveDay, withBank } from '../src/core/bank.js';
 import { makeItem } from '../src/core/items.js';
 import { cellKey } from '../src/core/mapdata.js';
 import { bayes } from '../src/core/model.js';
@@ -153,6 +153,19 @@ test('문제은행 (b): 첫 풀이 날짜 — 날까지 적힌 것만 그대로,
   assert.equal(firstDay({ date: '2026-09 이전(추정)' }), BANK.defaultDay);
   assert.equal(firstDay({ date: null }), BANK.defaultDay);
   assert.equal(firstDay({}), '2026-12-01');
+});
+
+test('문제은행 (b): 다시 낼 날은 달까지만 적힌 첫 풀이를 그 달 마지막 날로 센다', () => {
+  assert.equal(serveDay({ date: '2026-12-02' }), '2026-12-02');
+  assert.equal(serveDay({ date: '2026-10' }), '2026-10-31');
+  assert.equal(serveDay({ date: '2026-09 이전(추정)' }), '2026-09-30');
+  assert.equal(serveDay({ date: '2026-02' }), '2026-02-28');
+  assert.equal(serveDay({ date: '2026-12' }), BANK.defaultDay, '아직 끝나지 않은 달은 기본 날을 넘지 않음');
+  assert.equal(serveDay({ date: null }), BANK.defaultDay);
+  const [it] = makeBank([{ book: { id: 'x' }, items: [{ id: 'x-1', answerKind: 'number', answer: '3', first: { date: '2026-10', result: '맞음' } }] }]).items;
+  assert.equal(it.first.day, BANK.defaultDay, '근거 날짜는 그대로');
+  assert.equal(canServe(it, '2026-11-27'), false);
+  assert.equal(canServe(it, '2026-11-28'), true);
 });
 
 test('문제은행 (b): 첫 풀이가 있거나 앱에서 낸 문항은 28일 뒤에만, 지금 푸는 책(book.current)은 내지 않는다', { skip }, () => {
